@@ -16,7 +16,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Heizungsverteilung: Verteilerbalken, Heizkreisgruppen ungemischt/gemischt, FBH-Verteiler, Heizkörperverteiler
 - Standkessel, Wandtherme, Wärmepumpe mit wählbaren Anschlüssen (Heizung, 2. Heizkreis, Speicherladung, Kombi KW/WW)
 - Wendeln als Heizwendel oder Trinkwasserwendel; Hygienespeicher und Kombispeicher als Vorlage
-- Planblätter „Verteilungsplan Heizung“ und „Wasserverteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler, Räume, Kalorienzähler; Hausanschluss, Steigleitungen KW/WW/Zirkulation, Wasserzähler je Einheit
+- Planblätter „Verteilungsplan Heizung“ und „Wasserverteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler, Räume, Kalorienzähler; Hausanschluss, Steigleitungen KW/WW/Zirkulation, Wasserzähler je Einheit, Zirkulation vor dem WW-Zähler oder mit Zirkulationszähler
 - Hilfslinien (z. B. Geschossdecken), zählen nicht in der Materialliste
 - Gleiche Bauteile auf Schema und Verteilungsplan werden in der Materialliste nur einmal gezählt (einstellbar)
 - Solarpumpengruppe (Solarstation) und Kessel-Rücklaufanhebung (thermisch oder mit Mischer) als Baugruppen

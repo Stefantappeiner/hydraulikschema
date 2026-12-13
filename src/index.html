@@ -1371,7 +1371,7 @@ function genPlan(v, opt = {}) {
   return out;
 }
 function defaultWater() {
-  return {mode:'sheet', hausFloor:0, hwz:true, ww:'speicher', zirk:true, units:[
+  return {mode:'sheet', hausFloor:0, hwz:true, ww:'speicher', zirk:true, zirkMode:'vor', units:[
     {floor:2, name:'Wohnung OG', stellen:'Bad, WC, Küche', wzk:true, wzw:true, zirk:true},
     {floor:1, name:'Wohnung EG', stellen:'Bad, WC, Küche, Waschküche', wzk:true, wzw:true, zirk:true},
     {floor:0, name:'Technik / Garten', stellen:'Außenhahn, Ausgussbecken', ww:false, wzk:false, wzw:false, zirk:false}]};
@@ -1426,13 +1426,18 @@ function genWater(v, opt = {}) {
     const nm = u.name || 'Einheit', fl = v.floors[f].name || '';
     const branch = (m, xr, y, meter, tag) => { if (meter) { pipe(m, [[xr, y], [X + 780, y]]); mk('wz', X + 800, y, {label:tag, name:'Wasserzähler ' + (m === 'kw' ? 'Kaltwasser' : 'Warmwasser')}); pipe(m, [[X + 820, y], [X + 900, y]]); } else pipe(m, [[xr, y], [X + 900, y]]); };
     branch('kw', xKW, ub - 60, u.wzk, 'WZ KW');
-    const hasWW = u.ww !== false;
+    const hasWW = u.ww !== false, zm = u.wzw ? (u.zm || w.zirkMode || 'vor') : '';
     if (withWW && hasWW) branch('ww', xWW, ub - 30, u.wzw, 'WZ WW');
-    if (withZ && hasWW && u.zirk) pipe('zirk', [[xZ, ub], [X + 900, ub]]);
+    if (withZ && hasWW && u.zirk) {
+      if (zm === 'vor') pipe('zirk', [[xZ, ub], [X + 740, ub], [X + 740, ub - 30]]);          // T-Stück vor dem WW-Zähler
+      else if (zm === 'zaehler') { pipe('zirk', [[xZ, ub], [X + 780, ub]]); mk('wz', X + 800, ub, {rot:2, label:'WZ Zirk', name:'Wasserzähler Zirkulation'}); pipe('zirk', [[X + 820, ub], [X + 900, ub]]); }
+      else pipe('zirk', [[xZ, ub], [X + 900, ub]]);
+    }
     pipe('deko', [[X + 900, ub - 84], [X + 1200, ub - 84], [X + 1200, ub + 20], [X + 900, ub + 20], [X + 900, ub - 84]]);
     text(X + 914, ub - 56, nm + (fl ? ' · ' + fl : ''), 14, true);
     text(X + 914, ub - 34, (u.stellen || '').split(/[,;]/).map(t => t.trim()).filter(Boolean).join(' · '), 12);
-    const parts = [u.wzk ? 'Zähler KW' : '', !hasWW ? 'nur Kaltwasser' : '', withWW && hasWW && u.wzw ? 'Zähler WW' : '', withZ && hasWW && u.zirk ? 'Zirkulation' : ''].filter(Boolean);
+    const parts = [u.wzk ? 'Zähler KW' : '', !hasWW ? 'nur Kaltwasser' : '', withWW && hasWW && u.wzw ? 'Zähler WW' : '',
+      withZ && hasWW && u.zirk ? (zm === 'vor' ? 'Zirkulation vor dem Zähler' : zm === 'zaehler' ? 'Zirkulationszähler' : 'Zirkulation') : ''].filter(Boolean);
     text(X + 914, ub - 10, parts.join(', ') || 'ohne Zähler', 11);
     if (!withWW && hasWW) mk('wwb', X + 1260, ub - 50, {label:'', cfg:{typ:'de'}});
     // Armaturen je Entnahmestelle zählen (Waschtisch, Spüle, Dusche, Wanne)
@@ -1492,13 +1497,15 @@ function renderVert() {
         <label class="fld">Hauptwasserzähler<select data-w="hwz">${opt({1:'ja (Netzbetreiber)', 0:'nein'}, w.hwz ? 1 : 0)}</select></label>
         <label class="fld">Warmwasser von<select data-w="ww">${opt({speicher:'WW-Speicher (zentral)', de:'Durchlauferhitzer je Einheit'}, w.ww)}</select></label>
         <label class="fld">Zirkulation<select data-w="zirk"${w.ww === 'de' ? ' disabled' : ''}>${opt({1:'ja, mit Pumpe', 0:'nein'}, w.zirk ? 1 : 0)}</select></label></div>
-      <div class="note" style="padding:6px 10px">Im Anschlussraum werden Absperrung, Wasserzähler, Filter und Druckminderer automatisch eingezeichnet.</div></div>
-      <div class="card"><h3>Einheiten / Bereiche je Geschoss</h3><div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:12%">Geschoss</th><th style="width:20%">Einheit / Bereich</th><th style="width:26%">Entnahmestellen</th><th style="width:9%">Warm&shy;wasser</th><th style="width:9%">Zähler KW</th><th style="width:9%">Zähler WW</th><th style="width:10%">Zirkulation</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
+      <label class="fld" style="max-width:360px">Zirkulation bei WW-Zähler<select data-w="zirkMode"${w.ww === 'de' || !w.zirk ? ' disabled' : ''}>${opt({vor:'vor dem Zähler einbinden (T-Stück)', zaehler:'Zirkulationszähler einplanen'}, w.zirkMode || 'vor')}</select></label>
+      <div class="note" style="padding:6px 10px">Im Anschlussraum werden Absperrung, Wasserzähler, Filter und Druckminderer automatisch eingezeichnet. „Vor dem Zähler“: die Zirkulation endet mit einem T-Stück vor dem WW-Zähler. „Zirkulationszähler“: Zirkulation läuft in die Einheit, im Rücklauf sitzt ein eigener Zähler.</div></div>
+      <div class="card"><h3>Einheiten / Bereiche je Geschoss</h3><div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:10%">Geschoss</th><th style="width:16%">Einheit / Bereich</th><th style="width:18%">Entnahmestellen</th><th style="width:9%">Warm&shy;wasser</th><th style="width:9%">Zähler KW</th><th style="width:9%">Zähler WW</th><th style="width:10%">Zirkulation</th><th style="width:14%">Zirk. bei WW-Zähler</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
       ${w.units.map((u, j) => `<tr><td><select data-u="${j}" data-uk="floor" aria-label="Geschoss">${opt(floorsFrom(hf), u.floor)}</select></td>
         <td><input data-u="${j}" data-uk="name" value="${esc(u.name)}" aria-label="Einheit" placeholder="z. B. Wohnung EG"></td>
         <td><input data-u="${j}" data-uk="stellen" value="${esc(u.stellen)}" aria-label="Entnahmestellen" placeholder="z. B. Bad, WC, Küche"></td>
         ${['ww', 'wzk', 'wzw', 'zirk'].map(k => `<td style="text-align:center"><input type="checkbox" data-u="${j}" data-uk="${k}"${(k === 'ww' ? u.ww !== false : u[k]) ? ' checked' : ''}${((k === 'wzw' || k === 'zirk') && u.ww === false) || (k === 'zirk' && (w.ww === 'de' || !w.zirk)) ? ' disabled' : ''} aria-label="${{ww:'Warmwasser', wzk:'Zähler Kaltwasser', wzw:'Zähler Warmwasser', zirk:'Zirkulation'}[k]}" style="width:18px;height:18px"></td>`).join('')}
-        <td><button class="btn icon danger" data-ud="${j}" type="button" aria-label="Einheit löschen" title="Einheit löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="8" class="ph2" style="text-align:center">Noch keine Einheit</td></tr>'}
+        <td><select data-u="${j}" data-uk="zm" aria-label="Zirkulation bei WW-Zähler"${u.ww === false || !u.wzw || !u.zirk || w.ww === 'de' || !w.zirk ? ' disabled' : ''}>${opt({'':'wie oben', vor:'vor Zähler', zaehler:'Zirk.-Zähler'}, u.zm || '')}</select></td>
+        <td><button class="btn icon danger" data-ud="${j}" type="button" aria-label="Einheit löschen" title="Einheit löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="9" class="ph2" style="text-align:center">Noch keine Einheit</td></tr>'}
       </tbody></table></div><div><button class="btn" id="uAdd" type="button">+ Einheit / Bereich</button></div></div>`;
   }
   const hasPrev = vertTab === 'heat' ? v.circuits.length : w.units.length;
@@ -1532,9 +1539,9 @@ function renderVert() {
   W.querySelectorAll('[data-zd]').forEach(b => b.addEventListener('click', () => { v.circuits[+b.dataset.c].ziele.splice(+b.dataset.zd, 1); commit(); renderVert(); }));
   W.querySelectorAll('[data-za]').forEach(b => b.addEventListener('click', () => { const c = v.circuits[+b.dataset.za]; (c.ziele = c.ziele || []).push({floor:Math.min(F - 1, hr + 1), typ:'fbhv', n:6, raeume:'', wmz:false}); commit(); renderVert(); }));
   W.querySelector('#vAdd')?.addEventListener('click', () => { v.circuits.push({name:'', art:'m', dim:'DN 25', ziele:[{floor:Math.min(F - 1, hr + 1), typ:'fbhv', n:6, raeume:'', wmz:false}]}); commit(); renderVert(); });
-  W.querySelectorAll('[data-w]').forEach(f => f.addEventListener('change', () => { const k = f.dataset.w; w[k] = k === 'ww' ? f.value : k === 'hausFloor' ? Number(f.value) : f.value === '1'; commit(); renderVert(); }));
+  W.querySelectorAll('[data-w]').forEach(f => f.addEventListener('change', () => { const k = f.dataset.w; w[k] = k === 'ww' || k === 'zirkMode' ? f.value : k === 'hausFloor' ? Number(f.value) : f.value === '1'; commit(); renderVert(); }));
   W.querySelectorAll('[data-uk]').forEach(f => { const u = w.units[+f.dataset.u], k = f.dataset.uk;
-    if (f.type === 'checkbox') { f.addEventListener('change', () => { u[k] = f.checked; commit(); k === 'ww' ? renderVert() : upd(); }); return; }
+    if (f.type === 'checkbox') { f.addEventListener('change', () => { u[k] = f.checked; commit(); renderVert(); }); return; }
     f.addEventListener('input', () => { u[k] = k === 'floor' ? Number(f.value) : f.value; if (f.tagName !== 'SELECT') upd(); });
     f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); }); });
   W.querySelectorAll('[data-ud]').forEach(b => b.addEventListener('click', () => { w.units.splice(+b.dataset.ud, 1); commit(); renderVert(); }));
