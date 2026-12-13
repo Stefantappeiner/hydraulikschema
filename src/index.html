@@ -1441,7 +1441,12 @@ function genPlan(v, opt = {}) {
           text(xd - hw, yd + 64, lines.join('\n'), 11); }
       }
     }
-    if (vTop < gTop) { pipe(vm, [[x - 20, gTop], [x - 20, vTop]]); pipe(rm, [[x + 20, gTop], [x + 20, rTop]]); }
+    if (vTop < gTop) pipe(vm, [[x - 20, gTop], [x - 20, vTop]]);
+    if (c.wmz) {   // Kalorienzähler für den ganzen Heizkreis im Rücklauf direkt über der Pumpengruppe
+      mk('wmz', x + 20, gTop - 40, {rot:1, label:'WMZ HKR' + (i + 1), sub:'Kalorienzähler Heizkreis'});
+      pipe(rm, [[x + 20, gTop], [x + 20, gTop - 20]]);
+      if (rTop < gTop - 60) pipe(rm, [[x + 20, gTop - 60], [x + 20, rTop]]);
+    } else if (rTop < gTop) pipe(rm, [[x + 20, gTop], [x + 20, rTop]]);
   });
   return out;
 }
@@ -1642,7 +1647,8 @@ function renderVert() {
         <label class="fld">Heizkreis<input data-c="${i}" data-ck="name" value="${esc(c.name)}" placeholder="z. B. Fußbodenheizung"></label>
         <label class="fld">Pumpengruppe<select data-c="${i}" data-ck="art">${opt({u:'ungemischt', m:'gemischt'}, c.art)}</select></label>
         <label class="fld">Dimension<input data-c="${i}" data-ck="dim" value="${esc(c.dim)}" list="dlDimV"></label>
-        <label class="chk" style="padding-bottom:8px" title="Heiz-/Kühlwasser im 2-Leiter-System"><input type="checkbox" data-ckb="${i}"${c.kuehl ? ' checked' : ''}>kühlt mit</label>
+        <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:4px"><label class="chk" style="white-space:nowrap"><input type="checkbox" data-ckw="${i}"${c.wmz ? ' checked' : ''}>Kalorienzähler an der Pumpengruppe</label>
+        <label class="chk" style="white-space:nowrap" title="Heiz-/Kühlwasser im 2-Leiter-System"><input type="checkbox" data-ckb="${i}"${c.kuehl ? ' checked' : ''}>kühlt mit</label></div>
         <button class="btn icon danger" data-cd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></div>
         <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:15%">Geschoss</th><th style="width:20%">Verteiler / Verbraucher</th><th style="width:10%">Anzahl</th><th style="width:37%">Räume (mit Komma getrennt)</th><th style="width:12%">Kalorienzähler</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
         ${(c.ziele || []).map((z, j) => `<tr><td><select data-c="${i}" data-z="${j}" data-zk="floor" aria-label="Geschoss">${opt(floorsFrom(hr), z.floor)}</select></td>
@@ -1726,6 +1732,7 @@ function renderVert() {
     if (f.type === 'checkbox') { f.addEventListener('change', () => { z[k] = f.checked; commit(); upd(); }); return; }
     f.addEventListener('input', () => { z[k] = num.has(k) ? Number(f.value) : f.value; if (f.tagName !== 'SELECT') upd(); });
     f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); }); });
+  W.querySelectorAll('[data-ckw]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckw].wmz = f.checked; commit(); upd(); }));
   W.querySelectorAll('[data-ckb]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckb].kuehl = f.checked; commit(); upd(); }));
   W.querySelectorAll('[data-cd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.cd, 1); commit(); renderVert(); }));
   W.querySelectorAll('[data-zd]').forEach(b => b.addEventListener('click', () => { v.circuits[+b.dataset.c].ziele.splice(+b.dataset.zd, 1); commit(); renderVert(); }));
