@@ -668,6 +668,7 @@ const world = $('#world'), cv = $('#cv');
 function compSvg(c, selected) {
   const [hx, hy] = half(c);
   let out = `<g class="sym" transform="translate(${c.x} ${c.y}) rotate(${(c.rot || 0) * 90}) scale(${c.mir ? -1 : 1} 1)">${geo(c).d}</g>`;
+  if (Number(c.qty) > 1) out += `<text x="${c.x - hx}" y="${c.y - hy - 5}" font-size="12" font-weight="700" fill="#1b2230">${esc(String(c.qty))} ×</text>`;
   if (c.s === 'box' && c.name) out += `<text x="${c.x}" y="${c.y + 4}" text-anchor="middle" font-size="12" fill="#1b2230">${esc(c.name.length > 14 ? c.name.slice(0, 13) + '…' : c.name)}</text>`;
   if (c.label) out += `<text x="${c.x + hx + 6}" y="${c.y - hy + 11}" font-size="12" font-weight="600" fill="${selected ? '#1f4fe0' : '#1b2230'}">${esc(c.label)}</text>`;
   if (c.sub) out += `<text x="${c.x + hx + 6}" y="${c.y - hy + (c.label ? 25 : 11)}" font-size="11" fill="#566074">${esc(c.sub)}</text>`;
@@ -1633,6 +1634,115 @@ function gasCheckHtml() {
   return `<ul style="margin:0;padding:0;list-style:none;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:6px">${gasCheck(doc.vert.gas).map(c => `<li${c.norm ? ' style="background:#f5f7ff;border-radius:7px;padding:6px 8px"' : ''}><b style="color:${c.ok ? '#2e8b3a' : '#b45309'}">${c.ok ? '✓' : '!'}</b> ${esc(c.t)}</li>`).join('')}</ul>
     <p style="margin:6px 0 0;font-size:11px;color:var(--mut)">Hilfe beim Planen – ersetzt nicht die Prüfung nach Norm und die Dichiarazione di conformità (D.M. 37/2008).</p>`;
 }
+// ------------------------------------------------------------------ Abgleich Schema ↔ Verteilungsplan (Heizkreise)
+const KREIS_STOP = new Set(['kessel', 'therme', 'wp', 'km', 'puffer', 'wws', 'hyg', 'kombi', 'hkpuf', 'kpuf', 'weiche', 'wt', 'balken', 'hkgu', 'hkgm', 'rla', 'solst', 'solar', 'netz', 'wwb']);
+const KREIS_VERBR = new Set(['hk', 'fbh', 'fbhv', 'hkv', 'fc', 'kd', 'kreg']);
+function schemaKreise(items) {
+  const pipes = items.filter(isReal), comps = items.filter(i => i.t === 'comp'), groups = comps.filter(c => c.s === 'hkgu' || c.s === 'hkgm');
+  const cp = comps.map(c => ({c, p:ports(c)}));
+  const num = c => { const m = /(\d+)\s*$/.exec(c.label || ''); return m ? +m[1] : 1e6 + c.x; };
+  return groups.sort((a, b) => num(a) - num(b) || a.x - b.x).map(g => {
+    const top = ports(g).slice(2, 4), seenP = new Set(), seenC = new Set([g.id]), found = [], q = [...top];
+    let wmz = 0, kalt = false, guard = 0;
+    while (q.length && guard++ < 5000) {
+      const pt = q.pop();
+      for (const {c, p} of cp) if (!seenC.has(c.id) && p.some(x => eq(x, pt))) {
+        seenC.add(c.id);
+        if (KREIS_VERBR.has(c.s)) { found.push(c); continue; }
+        if (KREIS_STOP.has(c.s)) continue;
+        if (c.s === 'wmz') wmz++;
+        for (const x of p) q.push(x);
+      }
+      for (const pp of pipes) {
+        if (seenP.has(pp.id)) continue;
+        let touch = false; for (let k = 1; k < pp.pts.length && !touch; k++) if (onSeg(pt, pp.pts[k - 1], pp.pts[k], false)) touch = true;
+        if (!touch) continue;
+        seenP.add(pp.id); if (COLD.has(pp.m)) kalt = true;
+        q.push(pp.pts[0], pp.pts[pp.pts.length - 1]);
+        for (const o of pipes) if (!seenP.has(o.id)) for (const e of [o.pts[0], o.pts[o.pts.length - 1]]) for (let k = 1; k < pp.pts.length; k++) if (onSeg(e, pp.pts[k - 1], pp.pts[k], false)) q.push(e);
+        for (const {c, p} of cp) if (!seenC.has(c.id)) for (const e of p) for (let k = 1; k < pp.pts.length; k++) if (onSeg(e, pp.pts[k - 1], pp.pts[k], false)) q.push(e);
+      }
+    }
+    const z = {}, add = (t, n) => { z[t] = (z[t] || 0) + n; };
+    let rest = [];
+    for (const c of found) { const n = Number(c.qty) || 1, cfg = cfgOf(c);
+      if (c.s === 'hk') add('hk', n); else if (c.s === 'fc') add('fc', n); else if (c.s === 'fbhv') add('fbhv', (cfg.n || 2) * n); else if (c.s === 'hkv') add('hkv', (cfg.n || 2) * n);
+      else if (c.s === 'fbh' || c.s === 'kd') add('fbh', n); else rest.push(SYM[c.s].n); }
+    return {label:g.label || '', name:(g.sub || '').split(' · ').map(x => x.trim()).filter(x => x && !/^(Heizen \/ Kühlen|Kühlen|\(Heizen \/ Kühlen\))$/.test(x))[0] || '', art:g.s === 'hkgm' ? 'm' : 'u', dim:g.dim || '', wmz:wmz > 0, kuehl:kalt, z, rest};
+  });
+}
+const vertZ = c => { const z = {}; for (const t of c.ziele || []) z[t.typ] = (z[t.typ] || 0) + clampN(t); return z; };
+const ZTXT = {fbh:'FBH-Heizkreis(e) im Schema', hk:'Heizkörper', fbhv:'FBH-Kreise', hkv:'HK-Verteiler-Abgänge', fc:'Gebläsekonvektoren'};
+const zText = z => Object.entries(z).map(([t, n]) => n + ' ' + ZTXT[t]).join(', ') || 'keine Verbraucher';
+const kreisText = k => [k.name || '–', k.art === 'm' ? 'gemischt' : 'ungemischt', zText(k.z), k.wmz ? 'Kalorienzähler' : '', k.kuehl ? 'kühlt mit' : ''].filter(Boolean).join(' · ');
+function abgleich() {
+  const S = schemaKreise(doc.items), V = doc.vert.circuits, rows = [], n = Math.max(S.length, V.length);
+  for (let i = 0; i < n; i++) {
+    const s = S[i], v = V[i], d = [];
+    const vk = v && {name:v.name || '', art:v.art, dim:v.dim || '', wmz:!!(v.wmz || (v.ziele || []).some(z => z.wmz)), kuehl:!!v.kuehl, z:vertZ(v)};
+    if (!s) d.push('fehlt im Schema'); else if (!v) d.push('fehlt im Plan');
+    else {
+      if (s.name && s.name.toLowerCase() !== vk.name.trim().toLowerCase()) d.push('Name');
+      if (s.art !== vk.art) d.push(s.art === 'm' ? 'im Schema gemischt' : 'im Schema ungemischt');
+      if (s.dim && vk.dim && s.dim.replace(/\s/g, '') !== vk.dim.replace(/\s/g, '')) d.push('Dimension ' + s.dim + ' / ' + vk.dim);
+      if (s.wmz !== vk.wmz) d.push(s.wmz ? 'Kalorienzähler nur im Schema' : 'Kalorienzähler nur im Plan');
+      if (s.kuehl !== vk.kuehl) d.push(s.kuehl ? 'kühlt im Schema mit' : 'kühlt nur im Plan mit');
+      // FBH-Kreise im Schema (Sinnbild) gelten als Fußbodenheizung, die Kreiszahl steht nur im Plan
+      if (s.z.fbh && !vk.z.fbhv) d.push('Fußbodenheizung fehlt im Plan');
+      for (const t of new Set([...Object.keys(s.z), ...Object.keys(vk.z)])) { if (t === 'fbh' || (t === 'fbhv' && s.z.fbh && !s.z.fbhv)) continue;
+        if ((s.z[t] || 0) !== (vk.z[t] || 0)) d.push(ZTXT[t] + ' ' + (s.z[t] || 0) + ' / ' + (vk.z[t] || 0)); }
+    }
+    rows.push({i, s, v, vk, d});
+  }
+  return {rows, diff:rows.filter(r => r.d.length).length, hasSchema:S.length > 0};
+}
+function kreisAusSchema(s, old) {
+  const v = doc.vert, F = v.floors.length, hr = Math.min(v.heizraum || 0, F - 1), oz = [...((old && old.ziele) || [])], ziele = [];
+  const sz = {...s.z}; if (sz.fbh) { if (!sz.fbhv) sz.fbhv = oz.filter(z => z.typ === 'fbhv').reduce((a, z) => a + clampN(z), 0) || Math.max(2, sz.fbh * 6); delete sz.fbh; }
+  for (const [t, n] of Object.entries(sz)) {
+    const same = oz.filter(z => z.typ === t);
+    if (same.length && same.reduce((a, z) => a + clampN(z), 0) === n) { ziele.push(...same); continue; }   // Verteilung auf Geschosse bleibt
+    const o = same[0] || {};
+    ziele.push({floor:o.floor ?? Math.min(F - 1, hr + 1), typ:t, n, raeume:o.raeume || '', wmz:!!o.wmz});
+  }
+  const zw = ziele.some(z => z.wmz);
+  return {name:s.name || (old && old.name) || '', art:s.art, dim:s.dim || (old && old.dim) || 'DN 25', kuehl:s.kuehl, wmz:s.wmz && !zw, ziele};
+}
+function abgleichHtml() {
+  const a = abgleich();
+  if (!a.hasSchema) return `<div class="card" style="margin-bottom:12px"><h3>Abgleich mit dem Schema</h3><p class="note" style="margin:0">Im Schema ist noch keine Pumpengruppe (Heizkreisgruppe) gezeichnet – dann gibt es nichts abzugleichen.</p>
+    ${doc.vert.circuits.length ? '<div><button class="btn" id="abSA" type="button">Schema-Assistent mit den Kreisen aus dem Verteilungsplan öffnen</button></div>' : ''}</div>`;
+  return `<div class="card" style="margin-bottom:12px"><h3>Abgleich mit dem Schema</h3>
+    <div class="note" style="margin:0;padding:8px 10px;${a.diff ? 'background:#fff4e5;border-color:#f2c48d' : 'background:#eaf6ee;border-color:#a8d5b5'}">${a.diff ? `⚠ <b>${a.diff} Unterschied${a.diff > 1 ? 'e' : ''}</b> zwischen Schema und Verteilungsplan.` : '✓ Schema und Verteilungsplan stimmen überein.'}</div>
+    <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:8%">Kreis</th><th style="width:30%">im Schema</th><th style="width:30%">im Verteilungsplan</th><th style="width:18%">Status</th><th style="width:14%"><span style="position:absolute;left:-9999px">Aktion</span></th></tr></thead><tbody>
+    ${a.rows.map(r => `<tr><td><b>HKR${r.i + 1}</b></td><td>${r.s ? esc(kreisText(r.s)) + (r.s.rest.length ? `<br><span class="ph2">nicht im Plan darstellbar: ${esc(r.s.rest.join(', '))}</span>` : '') : '<span class="ph2">– fehlt –</span>'}</td>
+      <td>${r.vk ? esc(kreisText(r.vk)) : '<span class="ph2">– fehlt –</span>'}</td>
+      <td>${r.d.length ? `<span style="color:#b3261e;font-weight:600">⚠ ${esc(r.d.join(', '))}</span>` : '<span style="color:#1e7b3a;font-weight:600">✓ gleich</span>'}</td>
+      <td>${r.d.length && r.s ? `<button class="btn" data-abi="${r.i}" type="button">aus Schema übernehmen</button>` : r.d.length && !r.s ? `<button class="btn danger" data-abx="${r.i}" type="button">aus Plan entfernen</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="grp">${a.diff ? '<button class="btn pri" id="abAll" type="button">Alle Kreise aus dem Schema übernehmen</button>' : ''}<button class="btn" id="abSA" type="button">Schema-Assistent mit den Kreisen aus dem Verteilungsplan öffnen</button></div>
+    <p class="note" style="margin:0">Verglichen werden Name, gemischt/ungemischt, Dimension, Kalorienzähler, „kühlt mit“ und Art und Anzahl der Verbraucher. Beim Übernehmen bleiben Geschoss und Räume erhalten, wenn es den Kreis schon gab.</p></div>`;
+}
+function abgleichBind(W) {
+  const S = () => schemaKreise(doc.items), v = doc.vert;
+  W.querySelectorAll('[data-abi]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.abi, s = S()[i]; if (!s) return; v.circuits[i] = kreisAusSchema(s, v.circuits[i]); commit(); renderVert(); toast('HKR' + (i + 1) + ' aus dem Schema übernommen'); }));
+  W.querySelectorAll('[data-abx]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.abx, 1); commit(); renderVert(); }));
+  W.querySelector('#abAll')?.addEventListener('click', () => { const s = S(); v.circuits = s.map((k, i) => kreisAusSchema(k, v.circuits[i])); commit(); renderVert(); toast('Heizkreise aus dem Schema übernommen – mit „Pläne erzeugen“ neu zeichnen'); });
+  W.querySelector('#abSA')?.addEventListener('click', () => {
+    const map = {fbhv:'fbh', hkv:'hk', hk:'hk', fc:'fc'};
+    saCfg.hk = v.circuits.map(c => { const z = vertZ(c), t = Object.keys(z)[0] || 'hk', zi = map[t] || 'hk';
+      return {art:c.art || 'u', ziel:zi, n:zi === 'hk' || zi === 'fc' ? z[t] || 1 : 1, kuehl:!!c.kuehl, name:c.name || ''}; });
+    if (v.circuits.some(c => c.kuehl) && (saCfg.betrieb || 'heiz') === 'heiz') saCfg.betrieb = '2l';
+    if (saCfg.erz === 'de') saCfg.erz = 'therme';
+    saSel = 'custom'; saOpen = true; vertOpen = false; showView('schema'); toast('Kreise aus dem Verteilungsplan in den Schema-Assistenten übernommen');
+  });
+}
+let abKey = '', abDiff = 0;
+function abgleichDot() {
+  const k = JSON.stringify(doc.items).length + '|' + doc.items.length + '|' + JSON.stringify(doc.vert.circuits);
+  if (k !== abKey) { abKey = k; try { const a = abgleich(); abDiff = a.hasSchema && doc.vert.circuits.length ? a.diff : 0; } catch (e) { abDiff = 0; } }
+  const t = $('#tVert'); if (t) t.innerHTML = 'Verteilungsplan' + (abDiff ? ' <span style="color:#d97706" title="Schema und Verteilungsplan unterscheiden sich">●</span>' : '');
+}
 function renderVert() {
   const v = doc.vert, w = v.water, F = v.floors.length, hr = Math.min(v.heizraum || 0, F - 1), hf = Math.min(w.hausFloor ?? hr, F - 1);
   const opt = (o, cur) => Object.entries(o).map(([k, t]) => `<option value="${k}"${String(k) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -1641,6 +1751,7 @@ function renderVert() {
     <p style="margin:0 0 10px;color:var(--mut)">Geschosse, Heizkreise, Wasser-Einheiten und Gasgeräte eintragen. Daraus entstehen eigene Planblätter: Heizungs-, Wasser- und Gasverteilung über alle Geschosse.</p>
     <div class="grp" style="margin-bottom:12px"><button class="btn${vertTab === 'heat' ? ' on' : ''}" data-vt="heat" type="button"><span class="sw" style="background:#d32f2f"></span>Heizung</button><button class="btn${vertTab === 'water' ? ' on' : ''}" data-vt="water" type="button"><span class="sw" style="background:#2e8b3a"></span>Wasser</button><button class="btn${vertTab === 'gas' ? ' on' : ''}" data-vt="gas" type="button"><span class="sw" style="background:#d4a400"></span>Gas</button></div>`;
   if (vertTab === 'heat') {
+    h += abgleichHtml();
     v.circuits.forEach((c, i) => {
       h += `<div class="card" style="margin-bottom:12px"><div style="display:grid;grid-template-columns:60px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto 34px;gap:8px;align-items:end">
         <b style="padding-bottom:8px">HKR${i + 1}</b>
@@ -1732,6 +1843,7 @@ function renderVert() {
     if (f.type === 'checkbox') { f.addEventListener('change', () => { z[k] = f.checked; commit(); upd(); }); return; }
     f.addEventListener('input', () => { z[k] = num.has(k) ? Number(f.value) : f.value; if (f.tagName !== 'SELECT') upd(); });
     f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); }); });
+  abgleichBind(W); abgleichDot();
   W.querySelectorAll('[data-ckw]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckw].wmz = f.checked; commit(); upd(); }));
   W.querySelectorAll('[data-ckb]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckb].kuehl = f.checked; commit(); upd(); }));
   W.querySelectorAll('[data-cd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.cd, 1); commit(); renderVert(); }));
@@ -1866,8 +1978,8 @@ function genSchema(c) {
     for (const h of list) {
       const i = c.hk.indexOf(h), kalt = mode === 'k' || (mode === '2' && h.kuehl);
       const vm = mode === 'k' ? 'kvl' : kalt ? 'hkvl' : 'vl', rm = mode === 'k' ? 'krl' : kalt ? 'hkrl' : 'rl';
-      const n = h.ziel === 'fc' ? Math.max(1, Math.min(6, Number(h.n) || 1)) : 1;
-      mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, Y - 140, {label:'HKR' + (i + 1), sub:kalt ? (mode === 'k' ? 'Kühlen' : 'Heizen / Kühlen') : ''});
+      const n = h.ziel === 'fc' || h.ziel === 'hk' ? Math.max(1, Math.min(40, Number(h.n) || 1)) : 1, kompakt = c.mehr === 'kompakt' && n > 1;
+      mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, Y - 140, {label:'HKR' + (i + 1), sub:[h.name || '', kalt ? (mode === 'k' ? 'Kühlen' : 'Heizen / Kühlen') : ''].filter(Boolean).join(' · ')});
       if (mode === '2' && !kalt) mk('zv', x - 20, Y - 20, {rot:1, label:'ZV' + (i + 1), sub:'zu im Kühlbetrieb'});
       else P(mode === 'k' ? 'kvl' : VM, [[x - 20, Y - 40], [x - 20, Y]]);
       P(mode === 'k' ? 'krl' : RM, [[x + 20, Y - 40], [x + 20, Y + 40]]);
@@ -1875,12 +1987,19 @@ function genSchema(c) {
         mk(h.ziel, x, Y - 320, {rot:2, mir:true, label:(h.ziel === 'kd' ? 'KD' : 'FBH') + (i + 1)});
         P(vm, [[x - 20, Y - 240], [x - 20, Y - 260], [x - 40, Y - 260], [x - 40, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260], [x + 40, Y - 260], [x + 40, Y - 280]]);
         if (kalt) { mk('tpw', x + 100, Y - 300, {label:'TPW'}); mk('rfh', x + 100, Y - 360, {label:'RF'}); }
-      } else if (h.ziel === 'hk') {
-        mk('hk', x, Y - 280, {label:'HK' + (i + 1)}); P(vm, [[x - 20, Y - 240], [x - 20, Y - 260]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260]]);
-      } else if (n === 1) {   // ein Gebläsekonvektor oder Kühlregister
-        mk(h.ziel === 'kreg' ? 'kreg' : 'fc', x, Y - 320, {label:(h.ziel === 'kreg' ? 'KR' : 'FC') + (i + 1)});
+      } else if (h.ziel === 'hk' && !kompakt) {   // ein Symbol, Anzahl am Symbol
+        mk('hk', x, Y - 280, {label:'HK' + (i + 1), qty:n}); P(vm, [[x - 20, Y - 240], [x - 20, Y - 260]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260]]);
+      } else if (h.ziel === 'hk') {   // einzeln, kompakt in zwei Spalten an gemeinsamen Steigleitungen
+        const rows = Math.ceil(n / 2), yr = j => Y - 300 - j * 80;
+        for (let k = 0; k < n; k++) { const j = k >> 1, y = yr(j), left = !(k & 1), hx = left ? x - 100 : x + 100;
+          mk('hk', hx, y, {label:'HK' + (i + 1) + '.' + (k + 1)});
+          P(vm, left ? [[hx + 20, y + 20], [x - 20, y + 20]] : [[x - 20, y + 20], [hx - 20, y + 20]]);
+          P(rm, left ? [[hx - 20, y + 20], [hx - 20, y + 40], [x + 20, y + 40]] : [[hx + 20, y + 20], [hx + 20, y + 40], [x + 20, y + 40]]); }
+        P(vm, [[x - 20, Y - 240], [x - 20, yr(rows - 1) + 20]]); P(rm, [[x + 20, Y - 240], [x + 20, yr(rows - 1) + 40]]);
+      } else if (n === 1 || !kompakt || h.ziel === 'kreg') {   // ein Gebläsekonvektor / Kühlregister (Anzahl am Symbol)
+        mk(h.ziel === 'kreg' ? 'kreg' : 'fc', x, Y - 320, {label:(h.ziel === 'kreg' ? 'KR' : 'FC') + (i + 1), qty:h.ziel === 'kreg' ? 1 : n});
         P(vm, [[x - 20, Y - 240], [x - 20, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 280]]);
-        if (kalt) { P('kond', [[x + 60, Y - 300], [x + 60, Y - 280]]); mk('siph', x + 60, Y - 260); }
+        if (kalt) { P('kond', [[x + 60, Y - 300], [x + 60, Y - 280]]); mk('siph', x + 60, Y - 260, {qty:h.ziel === 'kreg' ? 1 : n}); }
       } else {                // mehrere Gebläsekonvektoren an Verteilleitungen
         const last = x + (n - 1) * 180;
         P(vm, [[x - 20, Y - 240], [x - 20, Y - 280], [last - 20, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260], [last + 20, Y - 260]]);
@@ -1891,7 +2010,7 @@ function genSchema(c) {
           if (kalt) { P('kond', [[fx + 60, Y - 380], [fx + 60, Y - 360]]); mk('siph', fx + 60, Y - 340); } }
       }
       vE = Math.max(vE, x - 20); rE = Math.max(rE, x + 20);
-      x += Math.max(200, (n - 1) * 180 + 220);
+      x += h.ziel === 'hk' ? (kompakt ? 360 : 200) : kompakt ? Math.max(200, (n - 1) * 180 + 220) : 200;
     }
     return {vE, rE};
   };
@@ -2035,10 +2154,11 @@ function renderSA() {
     <div class="card" style="margin-bottom:12px"><h3>4 · Heiz- und Kühlkreise</h3>${de ? '<p class="note" style="margin:0">Keine Heizung beim Elektro-Durchlauferhitzer.</p>' : `<div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:9%">Nr.</th><th style="width:22%">Pumpengruppe</th><th style="width:30%">Verbraucher</th><th style="width:11%">Anzahl</th>${cool ? '<th style="width:20%">Kühlen</th>' : ''}<th style="width:8%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
       ${c.hk.map((k, i) => `<tr><td>HKR${i + 1}</td><td>${sel(i, 'art', {u:'ungemischt', m:'gemischt'}, k.art, 'Pumpengruppe')}</td>
         <td>${sel(i, 'ziel', SA_ZIEL, k.ziel, 'Verbraucher')}</td>
-        <td>${k.ziel === 'fc' ? `<input data-hi="${i}" data-hk="n" type="number" min="1" max="6" value="${esc(k.n || 1)}" aria-label="Anzahl Gebläsekonvektoren">` : '<span class="ph2">1</span>'}</td>
+        <td>${k.ziel === 'fc' || k.ziel === 'hk' ? `<input data-hi="${i}" data-hk="n" type="number" min="1" max="40" value="${esc(k.n || 1)}" aria-label="Anzahl">` : '<span class="ph2">1</span>'}</td>
         ${cool ? `<td>${bet === '4l' ? sel(i, 'kuehl', {'':'Heizkreis', '1':'Kühlkreis'}, k.kuehl ? '1' : '', 'Kreis') : `<label class="chk" style="white-space:nowrap"><input type="checkbox" data-hi="${i}" data-hkb="kuehl"${k.kuehl ? ' checked' : ''} style="width:18px;height:18px;flex:none">kühlt mit</label>`}</td>` : ''}
         <td><button class="btn icon danger" data-hd="${i}" type="button" aria-label="Kreis löschen" title="Kreis löschen">✕</button></td></tr>`).join('') || `<tr><td colspan="${cool ? 6 : 5}" class="ph2" style="text-align:center">Kein Kreis</td></tr>`}</tbody></table></div>
-      <div><button class="btn" id="hAdd" type="button"${c.hk.length >= 6 ? ' disabled' : ''}>+ Heizkreis</button></div>`}</div>
+      <div><button class="btn" id="hAdd" type="button"${c.hk.length >= 6 ? ' disabled' : ''}>+ Heizkreis</button></div>
+      ${c.hk.some(k => (k.ziel === 'hk' || k.ziel === 'fc') && (Number(k.n) || 1) > 1) ? `<label class="fld" style="max-width:420px">Mehrere Heizkörper / Gebläsekonvektoren zeichnen als<select data-sa="mehr"><option value="sym">ein Symbol mit Anzahl (platzsparend)</option><option value="kompakt"${c.mehr === 'kompakt' ? ' selected' : ''}>jedes Gerät einzeln (kompakt)</option></select></label>` : ''}`}</div>
     <div class="card"><h3>5 · Warmwasser</h3><div class="grp" style="gap:6px 18px">${ck('zirk', 'Zirkulation mit Pumpe', de || !['wws', 'puffer_wws'].includes(c.speicher))}${ck('wwm', 'Warmwassermischer', de || c.speicher === 'none')}${ck('ha', 'Hausanschluss Kaltwasser mit Druckminderer')}</div></div>
     <p class="note" style="margin:10px 0 0">Automatisch ergänzt: bei Holz- und Pelletkessel die Rücklaufanhebung, beim WW-Speicher die Ladepumpe, bei Solar die Solarstation mit Ausdehnungsgefäß${cool ? '; bei gekühlter Fußbodenheizung oder Kühldecke Taupunktwächter und Raumfühler, bei Gebläsekonvektoren und Kühlregistern die Kondensatleitung mit Siphon' : ''}.</p>`;
   h += `</section><aside class="lside" style="flex:1 1 360px;max-width:440px"><div class="card"><h3>Vorschau</h3>${ownSel ? tplPreview(ownSel.items) : saPreview()}
@@ -2057,7 +2177,7 @@ function renderSA() {
   W.querySelectorAll('[data-sa]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sa] = f.value; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-sk]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sk] = f.checked; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-hk]').forEach(f => f.addEventListener('change', () => { const h = c.hk[+f.dataset.hi], k = f.dataset.hk;
-    h[k] = k === 'n' ? Math.max(1, Math.min(6, Number(f.value) || 1)) : k === 'kuehl' ? !!f.value : f.value; saSel = 'custom'; renderSA(); }));
+    h[k] = k === 'n' ? Math.max(1, Math.min(40, Number(f.value) || 1)) : k === 'kuehl' ? !!f.value : f.value; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-hkb]').forEach(f => f.addEventListener('change', () => { c.hk[+f.dataset.hi][f.dataset.hkb] = f.checked; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-hd]').forEach(b => b.addEventListener('click', () => { c.hk.splice(+b.dataset.hd, 1); saSel = 'custom'; renderSA(); }));
   W.querySelector('#hAdd')?.addEventListener('click', () => { c.hk.push({art:'m', ziel:'fbh'}); saSel = 'custom'; renderSA(); });
@@ -2411,7 +2531,7 @@ addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.clas
 // ------------------------------------------------------------------ Allgemein
 function toast(msg, kind = '') { const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; $('#toasts').appendChild(d); setTimeout(() => d.remove(), kind === 'err' ? 7000 : 3000); }
 function updStatus() { $('#sScale').textContent = 'Maßstab: 1 Raster = ' + fmt(doc.settings.scale, 2) + ' m'; }
-function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'print') openPreview(); if (view === 'plan' && vertOpen) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; }
+function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'print') openPreview(); if (view === 'plan' && vertOpen) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; abgleichDot(); }
 addEventListener('resize', () => render());
 
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
