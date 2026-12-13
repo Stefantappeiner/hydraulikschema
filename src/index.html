@@ -184,6 +184,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     <span class="grp" id="media"></span>
     <span class="sep"></span>
     <button class="btn" id="bFit" type="button" title="Alles zeigen (F)">Alles zeigen</button>
+    <button class="btn pri" id="bSA" type="button">Schema-Assistent / Vorlagen</button>
     <span class="grp" id="planSw" style="display:none"><button class="btn" data-pk2="items2" type="button">Heizung</button><button class="btn" data-pk2="items3" type="button">Wasser</button><button class="btn" data-pk2="items4" type="button">Gas</button></span>
     <button class="btn pri" id="bAsst" type="button" style="display:none">Stockwerks-Assistent</button>
   </div>
@@ -206,6 +207,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     <aside id="props" aria-label="Eigenschaften"></aside>
     <div id="listView"></div>
     <div id="vertView"></div>
+    <div id="saView" style="display:none;flex:1;overflow:auto;background:var(--bg)"></div>
     <section id="pv" aria-label="Druckvorschau">
   <header><h1 style="margin:0;font-size:16px">Druckvorschau</h1><span id="pvInfo" style="font-size:13px;color:var(--mut)"></span>
     <div class="grp" style="margin-left:auto"><button class="btn" id="pvPdf" type="button">Als PDF speichern</button><button class="btn pri" id="pvPrint" type="button">Drucken</button></div></header>
@@ -214,6 +216,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
   </div>
 </div>
 <div class="modal" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgH"><div class="box"><h3 id="dlgH">Änderungen speichern?</h3><p id="dlgP">Das Schema wurde geändert und noch nicht gespeichert.</p><div class="acts"><button class="btn" id="dlgC" type="button">Abbrechen</button><button class="btn" id="dlgN" type="button">Nicht speichern</button><button class="btn pri" id="dlgS" type="button">Speichern</button></div></div></div>
+<div class="modal" id="dlg2" role="dialog" aria-modal="true" aria-labelledby="dlg2H"><div class="box"><h3 id="dlg2H"></h3><label class="fld" style="margin-bottom:12px"><span id="dlg2L"></span><input id="dlg2I"></label><p id="dlg2P" style="display:none"></p><div class="acts"><button class="btn" id="dlg2C" type="button">Abbrechen</button><button class="btn pri" id="dlg2O" type="button">OK</button></div></div></div>
 <div id="toasts" aria-live="polite"></div>
 <div id="print"></div>
 <style id="pstyle"></style>
@@ -1731,6 +1734,211 @@ async function exportCsv() {
   } catch (e) { toast('Export fehlgeschlagen: ' + e, 'err'); }
 }
 function download(name, txt, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+// ------------------------------------------------------------------ Schema-Assistent und Vorlagen
+const SA_ERZ = {therme:'Gastherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', holz:'Holzkessel', pellet:'Pelletkessel', de:'Elektro-Durchlauferhitzer (nur Warmwasser)'};
+const SA_SP = {none:'kein Speicher', wws:'WW-Speicher', puffer_wws:'Puffer + WW-Speicher', hyg:'Hygienespeicher', kombi:'Kombispeicher'};
+const SA_STD = [
+  {name:'Gastherme + WW-Speicher + 1 Heizkreis', cfg:{erz:'therme', speicher:'wws', hk:[{art:'u', ziel:'hk'}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
+  {name:'Wärmepumpe + Puffer + FBH', cfg:{erz:'wp', speicher:'puffer_wws', hk:[{art:'u', ziel:'fbh'}], solar:false, hp:true, sich:true, zirk:false, wwm:false, ha:true}},
+  {name:'Holzkessel + Puffer + Rücklaufanhebung + 2 HK', cfg:{erz:'holz', speicher:'puffer_wws', hk:[{art:'u', ziel:'hk'}, {art:'m', ziel:'fbh'}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
+  {name:'Solar + Kombispeicher + Gaskessel', cfg:{erz:'kessel', speicher:'kombi', hk:[{art:'m', ziel:'fbh'}], solar:true, hp:false, sich:true, zirk:false, wwm:true, ha:true}},
+  {name:'Elektro-Durchlauferhitzer', cfg:{erz:'de', speicher:'none', hk:[], solar:false, hp:false, sich:false, zirk:false, wwm:false, ha:true}},
+];
+let saCfg = clone(SA_STD[0].cfg), saSel = 'std0', saMode = 'replace', saOpen = false;
+const loadTpl = () => { try { return JSON.parse(localStorage.getItem('hs-templates') || '[]'); } catch (e) { return []; } };
+const saveTpl = l => { try { localStorage.setItem('hs-templates', JSON.stringify(l)); } catch (e) { toast('Vorlagen konnten nicht gespeichert werden.', 'err'); } };
+function genSchema(c) {
+  const out = [];
+  const mk = (s, x, y, o = {}) => { const k = {id:uid(), t:'comp', s, x, y, rot:0, mir:false, name:SYM[s].n, label:'', sub:'', dim:'', typ:'', qty:1, inList:true, ...o};
+    if (SYM[s].cfg0) k.cfg = {...clone(SYM[s].cfg0), ...(o.cfg || {})}; out.push(k); return k; };
+  const P = (m, pts) => out.push({id:uid(), t:'pipe', m, pts, mat:(doc.pipeDef[m] || {}).mat || '', dim:(doc.pipeDef[m] || {}).dim || '', label:'', len:null});
+  const T = (x, y, t, size = 12) => out.push({id:uid(), t:'text', x, y, text:t, size});
+  // Kaltwasser-Hausanschluss nach rechts: Netz → Absperrung → Druckminderer → bis xEnd
+  const hausKW = (xStart, y) => { mk('netz', xStart + 340, y, {rot:2, label:'HA'}); P('kw', [[xStart + 280, y], [xStart + 260, y]]); mk('kh', xStart + 240, y, {label:''});
+    P('kw', [[xStart + 220, y], [xStart + 200, y]]); mk('dm', xStart + 180, y, {label:'DM'}); return xStart + 160; };
+  if (c.erz === 'de') {   // nur Warmwasser elektrisch
+    mk('wwb', 0, 0, {label:'WB1', cfg:{typ:'de'}});
+    P('ww', [[20, 60], [20, 120], [260, 120]]); T(270, 124, 'Warmwasser zu den Verbrauchern', 11);
+    if (c.wwm) { /* Mischer im WW */ }
+    if (c.ha) { const x = hausKW(200, 200); P('kw', [[x, 200], [-20, 200], [-20, 60]]); P('kw', [[120, 200], [120, 240]]); T(126, 256, 'Kaltwasser zu den Verbrauchern', 11); }
+    else { P('kw', [[-20, 60], [-20, 200], [200, 200]]); T(206, 204, 'Kaltwasser', 11); }
+    return out;
+  }
+  const rla = c.erz === 'holz' || c.erz === 'pellet';
+  const B = rla ? -340 : -260;                       // Vorlauf-Sammelleitung, Rücklauf bei B + 40
+  const ename = {therme:'Gas-Brennwerttherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', holz:'Holzvergaserkessel', pellet:'Pelletkessel'}[c.erz];
+  const esym = c.erz === 'therme' ? 'therme' : c.erz === 'wp' ? 'wp' : 'kessel';
+  const comboTherme = c.erz === 'therme' && c.speicher === 'none';
+  mk(esym, 0, 0, {label:'K1', name:ename, cfg:{hz:true, gasp:c.erz === 'therme' || c.erz === 'kessel', kombi:comboTherme}});
+  if (rla) { mk('rla', 0, -180, {label:'RLA'}); P('vl', [[-20, -280], [-20, B]]); P('rl', [[20, -280], [20, B + 40]]); }
+  else { P('vl', [[-20, -60], [-20, B]]); P('rl', [[20, -60], [20, B + 40]]); }
+  let busEnd = 160, vEnd = -20, rEnd = 20;
+  // Heizkreise
+  c.hk.forEach((h, i) => {
+    const x = 240 + i * 200; busEnd = Math.max(busEnd, x + 40); vEnd = Math.max(vEnd, x - 20); rEnd = Math.max(rEnd, x + 20);
+    mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, B - 140, {label:'HKR' + (i + 1)});
+    P('vl', [[x - 20, B - 40], [x - 20, B]]); P('rl', [[x + 20, B - 40], [x + 20, B + 40]]);
+    if (h.ziel === 'fbh') { mk('fbh', x, B - 320, {rot:2, mir:true, label:'FBH' + (i + 1)});
+      P('vl', [[x - 20, B - 240], [x - 20, B - 260], [x - 40, B - 260], [x - 40, B - 280]]); P('rl', [[x + 20, B - 240], [x + 20, B - 260], [x + 40, B - 260], [x + 40, B - 280]]); }
+    else { mk('hk', x, B - 280, {label:'HK' + (i + 1)}); P('vl', [[x - 20, B - 240], [x - 20, B - 260]]); P('rl', [[x + 20, B - 240], [x + 20, B - 260]]); }
+  });
+  // Sicherheitsgruppe an den Sammelleitungen
+  if (c.sich) { P('vl', [[40, B], [40, B - 20]]); mk('sv', 40, B - 40, {label:'SV'}); P('vl', [[100, B], [100, B - 20]]); mk('entl', 100, B - 40, {label:''});
+    P('rl', [[70, B + 40], [70, B + 60]]); mk('mag', 70, B + 80, {rot:2, label:'AG'}); busEnd = Math.max(busEnd, 120); vEnd = Math.max(vEnd, 100); rEnd = Math.max(rEnd, 70); }
+  // Speicher
+  const st = [];   // {s, x, cfg, role}
+  let X = Math.max(360, busEnd - 120 > 360 ? 360 : 360);
+  const solarOnWW = c.solar && (c.speicher === 'wws' || c.speicher === 'puffer_wws');
+  if (c.speicher === 'puffer_wws') { st.push({s:'puffer', role:'buf', cfg:{w:80, h:160, r:18, L:[0, 6], R:c.hp && false ? [3] : [], T:[], B:[], coils:[]}}); }
+  if (c.speicher === 'wws' || c.speicher === 'puffer_wws') st.push({s:'wws', role:'ww', cfg:solarOnWW
+    ? {w:80, h:240, r:18, L:[1, 4, 6, 9], R:[0, 5, 10, ...(c.hp ? [7] : [])], T:[], B:[], coils:[{side:'L', a:1, b:4}, {side:'L', a:6, b:9}]}
+    : {w:80, h:160, r:18, L:[2, 5], R:[0, 3, 6, ...(c.hp ? [4] : [])], T:[], B:[], coils:[{side:'L', a:2, b:5}]}});
+  if (c.speicher === 'hyg') st.push({s:'hyg', role:'buf', ww:true, cfg:{w:80, h:200, r:18, L:[0, 8], R:[0, 8, ...(c.hp ? [4] : [])], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}});
+  if (c.speicher === 'kombi') st.push({s:'kombi', role:'buf', ww:true, cfg:{w:120, h:240, r:18, L:c.solar ? [0, 6, 7, 10] : [0, 10], R:[0, 10, ...(c.hp ? [5] : [])], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, ...(c.solar ? [{side:'L', a:7, b:10, typ:'hz'}] : [])]}});
+  let solarPorts = null, wwInfo = null;
+  for (const s of st) {
+    const H = s.cfg.h, hw = s.cfg.w / 2, ys = B + 60 + H / 2, sy = k => ys - H / 2 + 20 + 20 * k, xl = X - hw - 20, xr = X + hw + 20;
+    mk(s.s, X, ys, {label:s.s === 'puffer' ? 'PS1' : 'WS1', cfg:s.cfg});
+    if (s.role === 'buf') {
+      const kb = s.s === 'kombi' ? (c.solar ? 6 : 10) : Math.max(...s.cfg.L);
+      P('vl', [[xl - 20, B], [xl - 20, sy(0)], [xl, sy(0)]]); P('rl', [[xl, sy(kb)], [xl - 40, sy(kb)], [xl - 40, B + 40]]);
+      busEnd = Math.max(busEnd, xl - 20); vEnd = Math.max(vEnd, xl - 20); rEnd = Math.max(rEnd, xl - 40);
+      if (s.s === 'kombi' && c.solar) solarPorts = {vl:[xl, sy(7)], rl:[xl, sy(10)], x:X - hw};
+      if (s.ww) wwInfo = {x:X, xr, hw, yW:sy(0), yK:sy(s.s === 'kombi' ? 10 : 8), yZ:null, bottom:ys + H / 2, hpY:c.hp ? sy(s.s === 'kombi' ? 5 : 4) : null};
+    } else {   // WW-Speicher mit Ladewendel und Ladepumpe
+      const [a, b] = solarOnWW ? [1, 4] : [2, 5];
+      P('vl', [[xl - 40, B], [xl - 40, B + 60]]); mk('pumpe', xl - 40, B + 80, {rot:1, label:'LP'}); P('vl', [[xl - 40, B + 100], [xl - 40, sy(a)], [xl, sy(a)]]);
+      P('rl', [[xl, sy(b)], [xl - 60, sy(b)], [xl - 60, B + 40]]);
+      busEnd = Math.max(busEnd, xl - 40); vEnd = Math.max(vEnd, xl - 40); rEnd = Math.max(rEnd, xl - 60);
+      if (solarOnWW) solarPorts = {vl:[xl, sy(6)], rl:[xl, sy(9)], x:X - hw};
+      const n = H / 20 - 1;
+      wwInfo = {x:X, xr, hw, yW:sy(0), yK:sy(n - 1), yZ:sy(solarOnWW ? 5 : 3), bottom:ys + H / 2, hpY:c.hp ? sy(solarOnWW ? 7 : 4) : null};
+    }
+    X += 300;
+  }
+  // Sammelleitungen
+  if (vEnd > -20) P('vl', [[-20, B], [vEnd, B]]); if (rEnd > 20) P('rl', [[20, B + 40], [rEnd, B + 40]]);
+  // Solar links unten
+  if (c.solar && solarPorts) {
+    const sx = solarPorts.x;
+    mk('solar', -240, -200, {label:'SK'}); mk('solst', -300, 40, {label:'SST'});
+    P('sol', [[-320, -60], [-320, -160]]); P('sol', [[-160, -240], [-140, -240], [-140, -80], [-280, -80], [-280, -60]]);
+    P('sol', [[-280, 140], [-280, 160], [sx - 110, 160], [sx - 110, solarPorts.vl[1]], [solarPorts.vl[0], solarPorts.vl[1]]]);
+    P('sol', [[solarPorts.rl[0], solarPorts.rl[1]], [sx - 130, solarPorts.rl[1]], [sx - 130, 180], [-320, 180], [-320, 140]]);
+    P('sol', [[-300, 180], [-300, 200]]); mk('mag', -300, 220, {rot:2, label:'AG Solar'});
+  }
+  // Warmwasser, Zirkulation, Kaltwasser
+  if (wwInfo) {
+    const {x, xr, yW, yK, yZ} = wwInfo;
+    if (wwInfo.hpY != null) mk('hp', x + wwInfo.hw, wwInfo.hpY, {mir:true, label:'EH'});
+    const yK2 = wwInfo.bottom + 80;
+    if (c.wwm) { P('ww', [[xr, yW], [x + 220, yW]]); mk('wwm', x + 240, yW, {label:'WM'}); P('ww', [[x + 260, yW], [x + 400, yW]]); P('kw', [[x + 240, yW + 20], [x + 240, yK2]]); }
+    else P('ww', [[xr, yW], [x + 400, yW]]);
+    T(x + 410, yW + 4, 'Warmwasser zu den Verbrauchern', 11);
+    if (c.zirk && yZ != null) { P('zirk', [[xr, yZ], [x + 100, yZ]]); mk('pumpe', x + 120, yZ, {rot:2, label:'ZP'}); P('zirk', [[x + 140, yZ], [x + 400, yZ]]); T(x + 410, yZ + 4, 'Zirkulation', 11); }
+    if (c.ha) { const xe = hausKW(x + 300, yK2); P('kw', [[xe, yK2], [x + 100, yK2], [x + 100, yK], [xr, yK]]); P('kw', [[x + 360, yK2], [x + 360, yK2 + 40]]); T(x + 366, yK2 + 56, 'Kaltwasser zu den Verbrauchern', 11); }
+    else { P('kw', [[x + 420, yK2], [x + 100, yK2], [x + 100, yK], [xr, yK]]); T(x + 426, yK2 + 4, 'Kaltwasser', 11); }
+  } else if (comboTherme) {   // Kombitherme: Warmwasser direkt
+    P('ww', [[20, 60], [20, 120], [300, 120]]); T(310, 124, 'Warmwasser zu den Verbrauchern', 11);
+    if (c.ha) { const xe = hausKW(240, 200); P('kw', [[xe, 200], [-20, 200], [-20, 60]]); } else P('kw', [[-20, 60], [-20, 200], [240, 200]]);
+  }
+  return out;
+}
+function saPreview() {
+  const items = genSchema(saCfg), b = bounds(items) || [0, 0, 400, 300], pad = 20;
+  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau des Schemas" font-family="Segoe UI,Arial,sans-serif" style="width:100%;height:auto;max-height:420px;background:#fff;border:1px solid var(--line);border-radius:6px"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+}
+function tplPreview(items) {
+  const b = bounds(items) || [0, 0, 400, 300], pad = 20;
+  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau der Vorlage" style="width:100%;height:auto;max-height:420px;background:#fff;border:1px solid var(--line);border-radius:6px"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+}
+function saInsert(items) {
+  items = items.map(i => ({...clone(i), id:uid()}));
+  if (saMode === 'add' && doc.items.length) {
+    const b = bounds(doc.items), nb = bounds(items), dx = snap(b[2] - nb[0] + 200), dy = snap(b[1] - nb[1]);
+    for (const i of items) { if (i.t === 'pipe') i.pts = i.pts.map(q => [q[0] + dx, q[1] + dy]); else { i.x += dx; i.y += dy; } }
+    doc.items.push(...items);
+  } else doc.items = items;
+  saOpen = false; sel = new Set(items.map(i => i.id)); commit(); showView('schema'); fit();
+  toast(saMode === 'add' ? 'Zum Schema hinzugefügt' : 'Schema erzeugt – Strg+Z macht es rückgängig');
+}
+function renderSA() {
+  const own = loadTpl(), c = saCfg, ownSel = saSel.startsWith('own') ? own[+saSel.slice(3)] : null;
+  const chips = (k, o) => `<div class="grp">${Object.entries(o).map(([v, t]) => `<button type="button" class="btn${c[k] === v ? ' on' : ''}" data-sc="${k}" data-sv="${v}">${t}</button>`).join('')}</div>`;
+  const ck = (k, t, dis) => `<label class="chk"><input type="checkbox" data-sk="${k}"${c[k] ? ' checked' : ''}${dis ? ' disabled' : ''}>${t}</label>`;
+  const de = c.erz === 'de';
+  let h = `<div class="lwrap" style="max-width:1340px"><aside class="lside" style="flex:1 1 240px;max-width:280px"><div class="card"><h3>Vorlagen</h3>
+    <div class="ph">Standard</div>
+    ${SA_STD.map((t, i) => `<button type="button" class="btn${saSel === 'std' + i ? ' on' : ''}" data-tpl="std${i}" style="height:auto;min-height:36px;white-space:normal;text-align:left;justify-content:flex-start;padding:6px 10px">${esc(t.name)}</button>`).join('')}
+    <div class="ph" style="margin-top:4px">Eigene</div>
+    ${own.map((t, i) => `<button type="button" class="btn${saSel === 'own' + i ? ' on' : ''}" data-tpl="own${i}" style="height:auto;min-height:36px;white-space:normal;text-align:left;justify-content:flex-start;padding:6px 10px;flex-direction:column;align-items:flex-start;gap:0">${esc(t.name)}<span style="font-size:11px;color:var(--mut);font-weight:400">gespeichert ${esc(t.date || '')}</span></button>`).join('') || '<p class="note" style="margin:0">Noch keine eigenen Vorlagen. Zeichne ein Schema und speichere es rechts als Vorlage.</p>'}
+    ${ownSel ? '<div class="grp"><button class="btn" id="tRen" type="button">Umbenennen</button><button class="btn danger" id="tDel" type="button">Löschen</button></div>' : ''}
+    <div class="grp"><button class="btn" id="tExp" type="button"${own.length ? '' : ' disabled'}>Export</button><button class="btn" id="tImp" type="button">Import</button></div></div></aside>
+  <section class="lmain" style="flex:999 1 480px">`;
+  if (ownSel) h += `<div class="card"><h3>Eigene Vorlage: ${esc(ownSel.name)}</h3><p class="note" style="margin:0">Eigene Vorlagen werden so übernommen, wie sie gespeichert wurden. Für ein neues Schema mit dem Assistenten links eine Standard-Vorlage wählen oder unten die Schritte einstellen.</p><button class="btn" id="tToAsst" type="button" style="align-self:flex-start">Zum Assistenten</button></div>`;
+  else h += `<div class="card" style="margin-bottom:12px"><h3>1 · Wärmeerzeuger</h3>${chips('erz', SA_ERZ)}
+      <div class="grp" style="gap:6px 18px">${ck('solar', 'Solaranlage', de || !['wws', 'puffer_wws', 'kombi'].includes(c.speicher))}${ck('hp', 'Elektro-Heizpatrone', de || c.speicher === 'none')}${ck('sich', 'Sicherheitsgruppe (SV, Ausdehnungsgefäß, Entlüfter)', de)}</div>
+      ${c.solar && !['wws', 'puffer_wws', 'kombi'].includes(c.speicher) ? '<p class="note" style="margin:0">Solar braucht WW-Speicher, Puffer + WW-Speicher oder Kombispeicher.</p>' : ''}</div>
+    <div class="card" style="margin-bottom:12px"><h3>2 · Speicher</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer ohne Speicher.</p>' : chips('speicher', SA_SP)}
+      ${c.erz === 'therme' && c.speicher === 'none' ? '<p class="note" style="margin:0">Ohne Speicher wird die Therme als Kombitherme mit Warmwasser direkt gezeichnet.</p>' : ''}</div>
+    <div class="card" style="margin-bottom:12px"><h3>3 · Heizkreise</h3>${de ? '<p class="note" style="margin:0">Keine Heizung beim Elektro-Durchlauferhitzer.</p>' : `<div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:14%">Nr.</th><th style="width:38%">Pumpengruppe</th><th style="width:38%">Verbraucher</th><th style="width:10%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
+      ${c.hk.map((k, i) => `<tr><td>HKR${i + 1}</td><td><select data-hi="${i}" data-hk="art" aria-label="Pumpengruppe"><option value="u"${k.art === 'u' ? ' selected' : ''}>ungemischt</option><option value="m"${k.art === 'm' ? ' selected' : ''}>gemischt</option></select></td>
+        <td><select data-hi="${i}" data-hk="ziel" aria-label="Verbraucher"><option value="hk"${k.ziel === 'hk' ? ' selected' : ''}>Heizkörper</option><option value="fbh"${k.ziel === 'fbh' ? ' selected' : ''}>Fußbodenheizung</option></select></td>
+        <td><button class="btn icon danger" data-hd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="ph2" style="text-align:center">Kein Heizkreis</td></tr>'}</tbody></table></div>
+      <div><button class="btn" id="hAdd" type="button"${c.hk.length >= 6 ? ' disabled' : ''}>+ Heizkreis</button></div>`}</div>
+    <div class="card"><h3>4 · Warmwasser</h3><div class="grp" style="gap:6px 18px">${ck('zirk', 'Zirkulation mit Pumpe', de || !['wws', 'puffer_wws'].includes(c.speicher))}${ck('wwm', 'Warmwassermischer', de || c.speicher === 'none')}${ck('ha', 'Hausanschluss Kaltwasser mit Druckminderer')}</div></div>
+    <p class="note" style="margin:10px 0 0">Automatisch ergänzt: bei Holz- und Pelletkessel die Rücklaufanhebung, beim WW-Speicher die Ladepumpe, bei Solar die Solarstation mit Ausdehnungsgefäß.</p>`;
+  h += `</section><aside class="lside" style="flex:1 1 360px;max-width:440px"><div class="card"><h3>Vorschau</h3>${ownSel ? tplPreview(ownSel.items) : saPreview()}
+      <label class="chk"><input type="radio" name="saMode" value="replace"${saMode === 'replace' ? ' checked' : ''}>Schema ersetzen</label>
+      <label class="chk"><input type="radio" name="saMode" value="add"${saMode === 'add' ? ' checked' : ''}>zum bestehenden Schema dazu</label>
+      <button class="btn pri" id="saGo" type="button" style="height:40px;justify-content:center">Ins Schema übernehmen</button>
+      <button class="btn" id="saSave" type="button" style="justify-content:center"${doc.items.length ? '' : ' disabled'}>Aktuelles Schema als Vorlage speichern …</button>
+      <button class="btn" id="saBack" type="button" style="justify-content:center">Zurück zum Schema</button></div>
+    <p class="note" style="margin:0">Vorlagen bleiben in der App gespeichert und stehen in jedem Projekt zur Verfügung. Über Export/Import lassen sie sich auf einen zweiten PC übertragen.</p></aside></div>`;
+  const W = $('#saView'), st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
+  W.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { saSel = b.dataset.tpl; if (saSel.startsWith('std')) saCfg = clone(SA_STD[+saSel.slice(3)].cfg); renderSA(); }));
+  W.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => { c[b.dataset.sc] = b.dataset.sv; saSel = 'custom';
+    if (c.erz === 'de') { c.speicher = 'none'; c.hk = []; } else if (!c.hk.length && b.dataset.sc === 'erz') c.hk = [{art:'u', ziel:'hk'}];
+    if (!['wws', 'puffer_wws', 'kombi'].includes(c.speicher)) c.solar = false; if (!['wws', 'puffer_wws'].includes(c.speicher)) c.zirk = false; renderSA(); }));
+  W.querySelectorAll('[data-sk]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sk] = f.checked; saSel = 'custom'; renderSA(); }));
+  W.querySelectorAll('[data-hk]').forEach(f => f.addEventListener('change', () => { c.hk[+f.dataset.hi][f.dataset.hk] = f.value; saSel = 'custom'; renderSA(); }));
+  W.querySelectorAll('[data-hd]').forEach(b => b.addEventListener('click', () => { c.hk.splice(+b.dataset.hd, 1); saSel = 'custom'; renderSA(); }));
+  W.querySelector('#hAdd')?.addEventListener('click', () => { c.hk.push({art:'m', ziel:'fbh'}); saSel = 'custom'; renderSA(); });
+  W.querySelectorAll('[name="saMode"]').forEach(r => r.addEventListener('change', () => { saMode = r.value; }));
+  W.querySelector('#saGo').addEventListener('click', () => saInsert(ownSel ? ownSel.items : genSchema(saCfg)));
+  W.querySelector('#saBack').addEventListener('click', () => { saOpen = false; showView('schema'); });
+  W.querySelector('#tToAsst')?.addEventListener('click', () => { saSel = 'custom'; renderSA(); });
+  W.querySelector('#saSave').addEventListener('click', async () => {
+    const name = await promptBox('Als Vorlage speichern', 'Name der Vorlage', doc.meta.projekt || 'Meine Vorlage'); if (!name) return;
+    const l = loadTpl(); l.push({name, date:new Date().toLocaleDateString('de-DE'), items:clone(doc.items)}); saveTpl(l); saSel = 'own' + (l.length - 1); toast('Vorlage gespeichert'); renderSA(); });
+  W.querySelector('#tRen')?.addEventListener('click', async () => { const l = loadTpl(), i = +saSel.slice(3); const n = await promptBox('Vorlage umbenennen', 'Neuer Name', l[i].name); if (!n) return; l[i].name = n; saveTpl(l); renderSA(); });
+  W.querySelector('#tDel')?.addEventListener('click', async () => { const l = loadTpl(), i = +saSel.slice(3);
+    if (!(await confirmBox('Vorlage löschen?', `„${l[i].name}“ wird gelöscht.`, 'Löschen'))) return; l.splice(i, 1); saveTpl(l); saSel = 'std0'; saCfg = clone(SA_STD[0].cfg); renderSA(); });
+  W.querySelector('#tExp').addEventListener('click', async () => { const txt = JSON.stringify({app:'hydraulikschema-vorlagen', v:1, templates:loadTpl()}, null, 1);
+    try { if (T && T.dialog && T.fs) { const p = await T.dialog.save({defaultPath:'Hydraulikschema-Vorlagen.json', filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; await T.fs.writeTextFile(p, txt); toast('Vorlagen exportiert'); }
+      else download('Hydraulikschema-Vorlagen.json', txt, 'application/json'); } catch (e) { toast('Export fehlgeschlagen: ' + e, 'err'); } });
+  W.querySelector('#tImp').addEventListener('click', async () => {
+    try { let txt;
+      if (T && T.dialog && T.fs) { const p = await T.dialog.open({multiple:false, filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; txt = await T.fs.readTextFile(typeof p === 'string' ? p : p.path); }
+      else txt = await new Promise(res => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => res(f.files[0] ? await f.files[0].text() : ''); f.click(); });
+      if (!txt) return; const d = JSON.parse(txt); if (!Array.isArray(d.templates)) throw 'keine Vorlagen-Datei';
+      const l = loadTpl(); l.push(...d.templates.filter(t => t && Array.isArray(t.items))); saveTpl(l); toast(d.templates.length + ' Vorlage(n) importiert'); renderSA();
+    } catch (e) { toast('Import fehlgeschlagen: ' + e, 'err'); } });
+}
+// kleine Dialoge (Eingabe / Bestätigung)
+function promptBox(title, label, val) {
+  return new Promise(res => { const m = $('#dlg2'); $('#dlg2H').textContent = title; $('#dlg2L').textContent = label; const i = $('#dlg2I'); i.style.display = ''; i.value = val || '';
+    $('#dlg2P').style.display = 'none'; $('#dlg2O').textContent = 'Speichern'; m.style.display = 'flex'; setTimeout(() => { i.focus(); i.select(); }, 20);
+    const done = v => { m.style.display = 'none'; $('#dlg2O').onclick = $('#dlg2C').onclick = i.onkeydown = null; res(v); };
+    $('#dlg2O').onclick = () => done(i.value.trim()); $('#dlg2C').onclick = () => done(''); i.onkeydown = e => { if (e.key === 'Enter') done(i.value.trim()); if (e.key === 'Escape') done(''); }; });
+}
+function confirmBox(title, text, ok) {
+  return new Promise(res => { const m = $('#dlg2'); $('#dlg2H').textContent = title; $('#dlg2L').textContent = ''; $('#dlg2I').style.display = 'none'; $('#dlg2P').style.display = ''; $('#dlg2P').textContent = text;
+    $('#dlg2O').textContent = ok || 'OK'; m.style.display = 'flex'; $('#dlg2O').focus();
+    const done = v => { m.style.display = 'none'; $('#dlg2O').onclick = $('#dlg2C').onclick = null; res(v); };
+    $('#dlg2O').onclick = () => done(true); $('#dlg2C').onclick = () => done(false); });
+}
+
 // ------------------------------------------------------------------ Druckvorschau und Druck
 // Papierformate quer (Breite × Höhe in mm)
 const PAPER = {A4:[297, 210], A3:[420, 297], A2:[594, 420], A1:[841, 594], A0:[1189, 841],
@@ -1989,22 +2197,25 @@ function showView(v) {
   const canvasView = v === 'schema' || v === 'plan', want = v === 'plan' ? planKey : 'items';
   if (canvasView && want !== sheet) { views[sheet] = {...V}; sheet = want; sel.clear(); if (views[sheet]) Object.assign(V, views[sheet]); else requestAnimationFrame(fit); }
   if (v === 'plan' && !doc.items2.length && !doc.items3.length && !doc.items4.length) vertOpen = true;
-  const asst = v === 'plan' && vertOpen;
+  const asst = (v === 'plan' && vertOpen) || (v === 'schema' && saOpen);
   view = v; $('#tSchema').classList.toggle('on', v === 'schema'); $('#tList').classList.toggle('on', v === 'list'); $('#tVert').classList.toggle('on', v === 'plan'); $('#tPrint').classList.toggle('on', v === 'print');
   $('#pv').style.display = 'none';
   ['#pal', '#stage', '#props', '#toolbar'].forEach(s => $(s).style.display = canvasView && !asst ? '' : 'none');
   $('#listView').style.display = v === 'list' ? 'block' : 'none';
-  $('#vertView').style.display = asst ? 'block' : 'none';
+  $('#vertView').style.display = asst && v === 'plan' ? 'block' : 'none';
+  $('#saView').style.display = asst && v === 'schema' ? 'block' : 'none';
+  $('#bSA').style.display = v === 'schema' ? '' : 'none';
   $('#bAsst').style.display = v === 'plan' ? '' : 'none';
   $('#planSw').style.display = v === 'plan' && (doc.items3.length || doc.items4.length) ? '' : 'none';
   $('#planSw').querySelectorAll('[data-pk2]').forEach(b => { b.classList.toggle('on', b.dataset.pk2 === planKey); b.style.display = (doc[b.dataset.pk2] || []).length ? '' : 'none'; });
   if (!canvasView || asst) { disarm(); finishPipe(); }
-  if (v === 'list') renderList(); else if (v === 'print') openPreview(); else if (asst) renderVert(); else renderAll();
+  if (v === 'list') renderList(); else if (v === 'print') openPreview(); else if (asst) (v === 'plan' ? renderVert() : renderSA()); else renderAll();
   $('#tList').textContent = 'Materialliste (' + allRows().length + ')';
 }
 $('#tPrint').addEventListener('click', () => showView('print'));
-$('#tSchema').addEventListener('click', () => showView('schema')); $('#tVert').addEventListener('click', () => showView('plan')); $('#tList').addEventListener('click', () => showView('list'));
+$('#tSchema').addEventListener('click', () => { saOpen = false; showView('schema'); }); $('#tVert').addEventListener('click', () => showView('plan')); $('#tList').addEventListener('click', () => showView('list'));
 $('#bAsst').addEventListener('click', () => { vertOpen = true; showView('plan'); });
+$('#bSA').addEventListener('click', () => { saOpen = true; showView('schema'); });
 $('#planSw').querySelectorAll('[data-pk2]').forEach(b => b.addEventListener('click', () => { planKey = b.dataset.pk2; vertOpen = false; showView('plan'); }));
 
 // ------------------------------------------------------------------ Tastatur
@@ -2016,11 +2227,12 @@ addEventListener('keydown', e => {
   if (ctrl && k === 'n') { e.preventDefault(); cmdNew(); return; }
   if (ctrl && k === 'p') { e.preventDefault(); doPrint(); return; }
   if ($('#dlg').style.display === 'flex') { if (e.key === 'Escape') $('#dlgC').click(); return; }
+  if ($('#dlg2').style.display === 'flex') return;
   if (view === 'print') return;
   if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
   if (ctrl && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && k === 'y') { e.preventDefault(); redo(); return; }
-  if (view !== 'schema' && !(view === 'plan' && !vertOpen)) return;
+  if ((view !== 'schema' || saOpen) && !(view === 'plan' && !vertOpen)) return;
   if (ctrl && k === 'a') { e.preventDefault(); sel = new Set(IT().map(i => i.id)); renderAll(); return; }
   if (ctrl && k === 'c') { copySel(); return; }
   if (ctrl && k === 'v') { e.preventDefault(); pasteClip(); return; }

@@ -18,6 +18,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Wendeln als Heizwendel oder Trinkwasserwendel; Hygienespeicher und Kombispeicher als Vorlage
 - Planblätter „Verteilungsplan Heizung“ und „Wasserverteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler, Räume, Kalorienzähler; Hausanschluss, Steigleitungen KW/WW/Zirkulation, Wasserzähler je Einheit, Zirkulation vor dem WW-Zähler oder mit Zirkulationszähler
 - Gasverteilungsplan (UNI 7129 / UNI 11528): Zähler oder GPL-Tank, Hauptabsperrhahn, Isolierstück, Druckmessstutzen, Verlegeart je Abschnitt, Geräte mit Absperrhahn, Normen-Check als Planungshilfe
+- Schema-Assistent / Vorlagen: einfache Schemen aus Wärmeerzeuger (auch Elektro-Durchlauferhitzer), Speicher, Heizkreisen und Warmwasser zusammenstellen; Standard-Vorlagen und eigene Vorlagen speichern, umbenennen, löschen, exportieren und importieren
 - Hilfslinien (z. B. Geschossdecken), zählen nicht in der Materialliste
 - Gleiche Bauteile auf Schema und Verteilungsplan werden in der Materialliste nur einmal gezählt (einstellbar)
 - Solarpumpengruppe (Solarstation) und Kessel-Rücklaufanhebung (thermisch oder mit Mischer) als Baugruppen
