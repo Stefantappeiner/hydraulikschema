@@ -303,6 +303,15 @@ function wwbGeo(c) {
   const ports = [[-20, 60, 'KW'], [20, 60, 'WW'], ...(t === 'gd' ? [[0, 60, 'G']] : [])];
   return {w:80, h:hh * 2, ports, d:d + tx(-28, 58, 'KW', '#2e8b3a') + tx(28, 58, 'WW', '#e0611f') + (t === 'gd' ? tx(9, 72, 'Gas', '#b08900') : '')};
 }
+// Hausanschluss vom Netzbetreiber (Anfang der Leitung): Netz links, Anschluss rechts
+function netzGeo(c) {
+  const gas = c.art === 'gas', col = gas ? '#b08900' : '#2e8b3a';
+  return {w:120, h:60, ports:[[60, 0, gas ? 'G' : 'KW']],
+    d:'<path class="d" d="M-60 22H-20M-56 22l-6 6M-46 22l-6 6M-36 22l-6 6M-26 22l-6 6"/>'
+      + `<rect class="f" x="-58" y="-18" width="40" height="34" rx="4"/><text x="-38" y="-3" font-size="10">${gas ? 'Gas' : 'Wasser'}</text><text x="-38" y="10" font-size="8" style="font-weight:400">Netz</text>`
+      + '<path d="M-18 0H60"/><path class="k" d="M-2-6L8 0-2 6Z"/><path d="M28-26V26" style="stroke-width:3"/><path class="d" d="M28-26l6-6M28-14l6-6M28-2l6-6M28 10l6-6M28 22l6-6"/>'
+      + `<text x="48" y="-8" font-size="8" style="fill:${col}">${gas ? 'G' : 'KW'}</text>`};
+}
 // Mischbatterie mit WW- und KW-Anschluss (unten)
 const ARM_TYP = {wt:'Waschtisch', sp:'Spüle', du:'Dusche', wa:'Badewanne'};
 function armGeo(c) {
@@ -378,6 +387,8 @@ const SYM = {
   wws:{n:'Warmwasserspeicher', g:'erz', pre:'WS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[2,5], R:[0,3,6], T:[], B:[], coils:[{side:'L', a:2, b:5}]}},
   hyg:{n:'Hygienespeicher (Trinkwasserwendel)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:200, r:18, L:[0,4,8], R:[0,8], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}},
   kombi:{n:'Kombispeicher (Solar + Trinkwasser)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:120, h:240, r:18, L:[0,3,6,7,10], R:[0,10], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, {side:'L', a:7, b:10, typ:'hz'}]}},
+  netz:{n:'Hausanschluss (Netzbetreiber)', g:'erz', pre:'HA', ui:{kind:'netz'}, dyn:netzGeo, cfg0:{art:'wasser'},
+    suffix:c => c.art === 'gas' ? ' Gas' : ' Kaltwasser'},
   wwb:{n:'Warmwasserbereiter', g:'erz', pre:'WB', ui:{kind:'wwb'}, dyn:wwbGeo, cfg0:{typ:'de', info:''},
     suffix:c => ' – ' + WWB_TYP[c.typ || 'de'] + (c.info ? ', ' + c.info : '')},
   hp:{n:'Elektro-Heizpatrone', g:'erz', w:80, h:24, pre:'EH', ports:[[-20,0]],
@@ -1122,6 +1133,10 @@ function cfgHtml(c) {
     h += `<div class="sec"><label class="fld">Ansteuerung<select data-cfg="art"><option value="mech">mechanisch (thermostatisch)</option><option value="elektro"${cfg.art === 'elektro' ? ' selected' : ''}>elektromotorisch (Stellmotor)</option></select></label>
       ${cfg.art !== 'elektro' ? `<label class="fld">Mischwassertemperatur<select data-cfg="temp">${[35, 40, 45, 50, 55, 60, 65].map(t => `<option value="${t}"${t === Number(cfg.temp) ? ' selected' : ''}>${t} °C</option>`).join('')}</select></label>` : ''}
       <div class="note" style="padding:6px 10px">Links Warmwasser, unten Kaltwasser, rechts Mischwasser. Lässt sich direkt in eine Warmwasserleitung einsetzen.</div></div>`;
+  }
+  if (S.ui?.kind === 'netz') {
+    h += `<div class="sec"><label class="fld">Medium<select data-cfg="art"><option value="wasser">Kaltwasser (Wasserversorger)</option><option value="gas"${cfg.art === 'gas' ? ' selected' : ''}>Gas (Gasversorger)</option></select></label>
+      <div class="note" style="padding:6px 10px">Anfang der Leitung: links das öffentliche Netz, die dicke Linie ist die Hauswand. Rechts die Leitung anschließen, z. B. weiter zu Absperrung, Wasserzähler, Filter und Druckminderer.</div></div>`;
   }
   if (S.ui?.kind === 'wwb') {
     h += `<div class="sec"><label class="fld">Bauart<select data-cfg="typ">${Object.entries(WWB_TYP).map(([k, t]) => `<option value="${k}"${cfg.typ === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
