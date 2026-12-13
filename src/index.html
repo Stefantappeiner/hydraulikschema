@@ -184,9 +184,9 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     <span class="grp" id="media"></span>
     <span class="sep"></span>
     <button class="btn" id="bFit" type="button" title="Alles zeigen (F)">Alles zeigen</button>
-    <button class="btn pri" id="bSA" type="button">Schema-Assistent / Vorlagen</button>
+    <button class="btn pri" id="bSA" type="button">Anlagen-Assistent</button>
     <span class="grp" id="planSw" style="display:none"><button class="btn" data-pk2="items2" type="button">Heizung</button><button class="btn" data-pk2="items3" type="button">Wasser</button><button class="btn" data-pk2="items4" type="button">Gas</button></span>
-    <button class="btn pri" id="bAsst" type="button" style="display:none">Stockwerks-Assistent</button>
+    <button class="btn pri" id="bAsst" type="button" style="display:none">Anlagen-Assistent</button>
   </div>
   <div id="main">
     <aside id="pal" aria-label="Symbole">
@@ -545,6 +545,7 @@ function newDoc() {
     meta:{projekt:'', kunde:'', ersteller:'Stefan Tappeiner', datum:new Date().toLocaleDateString('de-DE')},
     settings:{scale:0.5, fittings:true, roundUp:true, groupMode:'one'},
     vert:defaultVert(),
+    sa:{erz:'therme', betrieb:'heiz', speicher:'wws', solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true},
     pipeDef:clone(PIPE_DEF), items:[], items2:[], items3:[], items4:[], extra:[]};
 }
 let doc = newDoc();
@@ -562,7 +563,7 @@ const allItems = () => [...doc.items, ...(doc.items2 || []), ...(doc.items3 || [
 const SHEETS = [['items', 'Schema'], ['items2', 'Verteilungsplan Heizung'], ['items3', 'Wasserverteilungsplan'], ['items4', 'Gasverteilungsplan']];
 let planKey = 'items2';                    // im Reiter Verteilungsplan angezeigtes Blatt
 const byId = id => IT().find(i => i.id === id);
-const state = () => JSON.stringify({items:doc.items, items2:doc.items2, items3:doc.items3, items4:doc.items4, extra:doc.extra, meta:doc.meta, settings:doc.settings, pipeDef:doc.pipeDef, vert:doc.vert});
+const state = () => JSON.stringify({items:doc.items, items2:doc.items2, items3:doc.items3, items4:doc.items4, extra:doc.extra, meta:doc.meta, settings:doc.settings, pipeDef:doc.pipeDef, vert:doc.vert, sa:doc.sa});
 function resetHistory() { undoS = []; redoS = []; last = state(); updUndo(); }
 function commit() {
   const s = state();
@@ -1361,8 +1362,8 @@ function allRows() {
 }
 
 // ------------------------------------------------------------------ Verteilungsplan (Stockwerks-Assistent)
-const ZTYP = {fbhv:'FBH-Verteiler', hkv:'Heizkörperverteiler', hk:'Heizkörper', fc:'Gebläsekonvektoren'};
-const einzeln = z => z.typ === 'hk' || z.typ === 'fc';
+const ZTYP = {fbhv:'FBH-Verteiler', hkv:'Heizkörperverteiler', hk:'Heizkörper', fc:'Gebläsekonvektoren', kd:'Kühldecken-Verteiler', kreg:'Kühlregister (Lüftung / Klima)'};
+const einzeln = z => z.typ === 'hk' || z.typ === 'fc' || z.typ === 'kreg';
 const clampN = (z) => Math.max(einzeln(z) ? 1 : 2, Math.min(einzeln(z) ? 40 : 16, parseInt(z.n, 10) || 2));
 function defaultVert() {
   return {inlet:'L', dim:'DN 32', heizraum:0, floors:[{name:'KG'}, {name:'EG'}, {name:'OG'}], circuits:[
@@ -1392,7 +1393,7 @@ function genPlan(v, opt = {}) {
   const pipe = (m, pts) => out.push({id:uid(), t:'pipe', m, pts, mat:(doc.pipeDef[m] || {}).mat || '', dim:(doc.pipeDef[m] || {}).dim || '', label:'', len:null, gen:'plan'});
   const text = (x, y, t, size = 12, bold = false) => out.push({id:uid(), t:'text', x, y, text:t, size, bold, gen:'plan'});
   let P = 120;
-  for (const c of cs) for (const z of c.ziele || []) P = Math.max(P, z.typ === 'fc' ? (z.wmz ? 360 : 320) : z.typ === 'hk' ? (z.wmz ? 280 : 240) : 2 * (20 * clampN(z) + 20) + 200 + (z.wmz ? 60 : 0));
+  for (const c of cs) for (const z of c.ziele || []) P = Math.max(P, z.typ === 'fc' || z.typ === 'kreg' ? (z.wmz ? 360 : 320) : z.typ === 'hk' ? (z.wmz ? 280 : 240) : 2 * (20 * clampN(z) + 20) + 200 + (z.wmz ? 60 : 0));
   P = Math.ceil(P / 40) * 40;
   const H = opt.H || heatH(v);
   const bottom = [], top = [];
@@ -1421,7 +1422,7 @@ function genPlan(v, opt = {}) {
       const k = clampN(z), fl = v.floors[z.floor].name || '', onHr = z.floor === hr;
       if (einzeln(z)) {
         const xh = x + (z.wmz ? 160 : 120), yh = onHr ? gTop - 160 : bottom[z.floor] - 160;
-        if (z.typ === 'fc') { mk('fc', xh, yh - 20, {qty:k, sub:k + ' Gebläsekonvektoren · ' + fl, name:'Gebläsekonvektor (Fan-Coil)'});
+        if (z.typ === 'fc' || z.typ === 'kreg') { const kr = z.typ === 'kreg'; mk(kr ? 'kreg' : 'fc', xh, yh - 20, {qty:k, sub:kr ? 'Kühlregister · ' + fl : k + ' Gebläsekonvektoren · ' + fl, name:SYM[kr ? 'kreg' : 'fc'].n});
           if (c.kuehl) { pipe('kond', [[xh + 60, yh], [xh + 100, yh], [xh + 100, yh + 20]]); mk('siph', xh + 100, yh + 40, {sub:'je Gerät'}); } }
         else mk('hk', xh, yh, {qty:k, sub:k + ' Heizkörper · ' + fl, name:'Heizkörper'});
         if (z.wmz) { pipe(vm, [[x - 20, yh + 20], [x + 40, yh + 20]]); mk('wmz', x + 60, yh + 20, {label:'WMZ ' + fl, sub:c.name || ''}); pipe(vm, [[x + 80, yh + 20], [xh - 20, yh + 20]]); }
@@ -1430,8 +1431,8 @@ function genPlan(v, opt = {}) {
         vTop = Math.min(vTop, yh + 20); rTop = Math.min(rTop, yh + 60);
       } else {
         const sh = z.wmz ? 60 : 0, hw = 20 * k + 20, xd = x + 100 + hw + sh, yd = onHr ? gTop - 120 : bottom[z.floor] - 140;
-        mk(z.typ, xd, yd, {cfg:{n:k}, label:(z.typ === 'fbhv' ? 'FBV ' : 'HKV ') + fl, sub:c.name || '', dim:c.dim || ''});
-        if (c.kuehl && z.typ === 'fbhv') mk('tpw', xd + hw - 20, yd - 100, {label:'TPW', sub:fl});
+        mk(z.typ === 'kd' ? 'fbhv' : z.typ, xd, yd, {cfg:{n:k}, label:({fbhv:'FBV ', hkv:'HKV ', kd:'KDV '})[z.typ] + fl, sub:c.name || '', dim:c.dim || '', ...(z.typ === 'kd' ? {name:'Kühldecken-Verteiler'} : {})});
+        if (c.kuehl && (z.typ === 'fbhv' || z.typ === 'kd')) mk('tpw', xd + hw - 20, yd - 100, {label:'TPW', sub:fl});
         if (z.wmz) { pipe(vm, [[x - 20, yd - 40], [x + 60, yd - 40]]); mk('wmz', x + 80, yd - 40, {label:'WMZ ' + fl, sub:''}); pipe(vm, [[x + 100, yd - 40], [x + 120, yd - 40]]); }
         else pipe(vm, [[x - 20, yd - 40], [x + 60 + sh, yd - 40]]);
         pipe(rm, [[x + 20, yd], [x + 60 + sh, yd]]);
@@ -1629,7 +1630,7 @@ function applyPlan() {
   vertOpen = false; sel.clear(); commit(); showView('plan'); fit();
   toast((had ? 'Pläne neu erzeugt' : 'Pläne erzeugt') + (doc.items3.length || doc.items4.length ? ' – Umschalten oben: Heizung / Wasser / Gas' : '') + (had ? ' (Strg+Z = zurück)' : ''));
 }
-let vertOpen = false, vertTab = 'heat';
+let vertOpen = false, vertTab = 'anlage';
 function gasCheckHtml() {
   return `<ul style="margin:0;padding:0;list-style:none;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:6px">${gasCheck(doc.vert.gas).map(c => `<li${c.norm ? ' style="background:#f5f7ff;border-radius:7px;padding:6px 8px"' : ''}><b style="color:${c.ok ? '#2e8b3a' : '#b45309'}">${c.ok ? '✓' : '!'}</b> ${esc(c.t)}</li>`).join('')}</ul>
     <p style="margin:6px 0 0;font-size:11px;color:var(--mut)">Hilfe beim Planen – ersetzt nicht die Prüfung nach Norm und die Dichiarazione di conformità (D.M. 37/2008).</p>`;
@@ -1667,12 +1668,12 @@ function schemaKreise(items) {
     let rest = [];
     for (const c of found) { const n = Number(c.qty) || 1, cfg = cfgOf(c);
       if (c.s === 'hk') add('hk', n); else if (c.s === 'fc') add('fc', n); else if (c.s === 'fbhv') add('fbhv', (cfg.n || 2) * n); else if (c.s === 'hkv') add('hkv', (cfg.n || 2) * n);
-      else if (c.s === 'fbh' || c.s === 'kd') add('fbh', n); else rest.push(SYM[c.s].n); }
+      else if (c.s === 'fbh') add('fbh', n); else if (c.s === 'kd') add('kdS', n); else if (c.s === 'kreg') add('kreg', n); else rest.push(SYM[c.s].n); }
     return {label:g.label || '', name:(g.sub || '').split(' · ').map(x => x.trim()).filter(x => x && !/^(Heizen \/ Kühlen|Kühlen|\(Heizen \/ Kühlen\))$/.test(x))[0] || '', art:g.s === 'hkgm' ? 'm' : 'u', dim:g.dim || '', wmz:wmz > 0, kuehl:kalt, z, rest};
   });
 }
 const vertZ = c => { const z = {}; for (const t of c.ziele || []) z[t.typ] = (z[t.typ] || 0) + clampN(t); return z; };
-const ZTXT = {fbh:'FBH-Heizkreis(e) im Schema', hk:'Heizkörper', fbhv:'FBH-Kreise', hkv:'HK-Verteiler-Abgänge', fc:'Gebläsekonvektoren'};
+const ZTXT = {fbh:'FBH-Heizkreis(e) im Schema', kdS:'Kühldecke im Schema', kd:'Kühldecken-Kreise', kreg:'Kühlregister', hk:'Heizkörper', fbhv:'FBH-Kreise', hkv:'HK-Verteiler-Abgänge', fc:'Gebläsekonvektoren'};
 const zText = z => Object.entries(z).map(([t, n]) => n + ' ' + ZTXT[t]).join(', ') || 'keine Verbraucher';
 const kreisText = k => [k.name || '–', k.art === 'm' ? 'gemischt' : 'ungemischt', zText(k.z), k.wmz ? 'Kalorienzähler' : '', k.kuehl ? 'kühlt mit' : ''].filter(Boolean).join(' · ');
 function abgleich() {
@@ -1689,7 +1690,8 @@ function abgleich() {
       if (s.kuehl !== vk.kuehl) d.push(s.kuehl ? 'kühlt im Schema mit' : 'kühlt nur im Plan mit');
       // FBH-Kreise im Schema (Sinnbild) gelten als Fußbodenheizung, die Kreiszahl steht nur im Plan
       if (s.z.fbh && !vk.z.fbhv) d.push('Fußbodenheizung fehlt im Plan');
-      for (const t of new Set([...Object.keys(s.z), ...Object.keys(vk.z)])) { if (t === 'fbh' || (t === 'fbhv' && s.z.fbh && !s.z.fbhv)) continue;
+      if (s.z.kdS && !vk.z.kd) d.push('Kühldecke fehlt im Plan');
+      for (const t of new Set([...Object.keys(s.z), ...Object.keys(vk.z)])) { if (t === 'fbh' || t === 'kdS' || (t === 'fbhv' && s.z.fbh && !s.z.fbhv) || (t === 'kd' && s.z.kdS)) continue;
         if ((s.z[t] || 0) !== (vk.z[t] || 0)) d.push(ZTXT[t] + ' ' + (s.z[t] || 0) + ' / ' + (vk.z[t] || 0)); }
     }
     rows.push({i, s, v, vk, d});
@@ -1699,6 +1701,7 @@ function abgleich() {
 function kreisAusSchema(s, old) {
   const v = doc.vert, F = v.floors.length, hr = Math.min(v.heizraum || 0, F - 1), oz = [...((old && old.ziele) || [])], ziele = [];
   const sz = {...s.z}; if (sz.fbh) { if (!sz.fbhv) sz.fbhv = oz.filter(z => z.typ === 'fbhv').reduce((a, z) => a + clampN(z), 0) || Math.max(2, sz.fbh * 6); delete sz.fbh; }
+  if (sz.kdS) { sz.kd = oz.filter(z => z.typ === 'kd').reduce((a, z) => a + clampN(z), 0) || 4; delete sz.kdS; }
   for (const [t, n] of Object.entries(sz)) {
     const same = oz.filter(z => z.typ === t);
     if (same.length && same.reduce((a, z) => a + clampN(z), 0) === n) { ziele.push(...same); continue; }   // Verteilung auf Geschosse bleibt
@@ -1711,7 +1714,7 @@ function kreisAusSchema(s, old) {
 function abgleichHtml() {
   const a = abgleich();
   if (!a.hasSchema) return `<div class="card" style="margin-bottom:12px"><h3>Abgleich mit dem Schema</h3><p class="note" style="margin:0">Im Schema ist noch keine Pumpengruppe (Heizkreisgruppe) gezeichnet – dann gibt es nichts abzugleichen.</p>
-    ${doc.vert.circuits.length ? '<div><button class="btn" id="abSA" type="button">Schema-Assistent mit den Kreisen aus dem Verteilungsplan öffnen</button></div>' : ''}</div>`;
+    ${doc.vert.circuits.length ? '<div><button class="btn" id="abSA" type="button">Schema aus diesen Angaben neu erzeugen</button></div>' : ''}</div>`;
   return `<div class="card" style="margin-bottom:12px"><h3>Abgleich mit dem Schema</h3>
     <div class="note" style="margin:0;padding:8px 10px;${a.diff ? 'background:#fff4e5;border-color:#f2c48d' : 'background:#eaf6ee;border-color:#a8d5b5'}">${a.diff ? `⚠ <b>${a.diff} Unterschied${a.diff > 1 ? 'e' : ''}</b> zwischen Schema und Verteilungsplan.` : '✓ Schema und Verteilungsplan stimmen überein.'}</div>
     <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:8%">Kreis</th><th style="width:30%">im Schema</th><th style="width:30%">im Verteilungsplan</th><th style="width:18%">Status</th><th style="width:14%"><span style="position:absolute;left:-9999px">Aktion</span></th></tr></thead><tbody>
@@ -1720,21 +1723,17 @@ function abgleichHtml() {
       <td>${r.d.length ? `<span style="color:#b3261e;font-weight:600">⚠ ${esc(r.d.join(', '))}</span>` : '<span style="color:#1e7b3a;font-weight:600">✓ gleich</span>'}</td>
       <td>${r.d.length && r.s ? `<button class="btn" data-abi="${r.i}" type="button">aus Schema übernehmen</button>` : r.d.length && !r.s ? `<button class="btn danger" data-abx="${r.i}" type="button">aus Plan entfernen</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="grp">${a.diff ? '<button class="btn pri" id="abAll" type="button">Alle Kreise aus dem Schema übernehmen</button>' : ''}<button class="btn" id="abSA" type="button">Schema-Assistent mit den Kreisen aus dem Verteilungsplan öffnen</button></div>
-    <p class="note" style="margin:0">Verglichen werden Name, gemischt/ungemischt, Dimension, Kalorienzähler, „kühlt mit“ und Art und Anzahl der Verbraucher. Beim Übernehmen bleiben Geschoss und Räume erhalten, wenn es den Kreis schon gab.</p></div>`;
+    <div class="grp">${a.diff ? '<button class="btn pri" id="abAll" type="button">Alle Kreise aus dem Schema übernehmen</button>' : ''}<button class="btn" id="abSA" type="button">Schema aus diesen Angaben neu erzeugen</button></div>
+    <p class="note" style="margin:0">Verglichen werden Name, gemischt/ungemischt, Dimension, Kalorienzähler, „kühlt mit“ und Art und Anzahl der Verbraucher. Beim Übernehmen bleiben Geschoss und Räume erhalten, wenn es den Kreis schon gab. „Schema neu erzeugen“ geht den umgekehrten Weg.</p></div>`;
 }
 function abgleichBind(W) {
   const S = () => schemaKreise(doc.items), v = doc.vert;
   W.querySelectorAll('[data-abi]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.abi, s = S()[i]; if (!s) return; v.circuits[i] = kreisAusSchema(s, v.circuits[i]); commit(); renderVert(); toast('HKR' + (i + 1) + ' aus dem Schema übernommen'); }));
   W.querySelectorAll('[data-abx]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.abx, 1); commit(); renderVert(); }));
   W.querySelector('#abAll')?.addEventListener('click', () => { const s = S(); v.circuits = s.map((k, i) => kreisAusSchema(k, v.circuits[i])); commit(); renderVert(); toast('Heizkreise aus dem Schema übernommen – mit „Pläne erzeugen“ neu zeichnen'); });
-  W.querySelector('#abSA')?.addEventListener('click', () => {
-    const map = {fbhv:'fbh', hkv:'hk', hk:'hk', fc:'fc'};
-    saCfg.hk = v.circuits.map(c => { const z = vertZ(c), t = Object.keys(z)[0] || 'hk', zi = map[t] || 'hk';
-      return {art:c.art || 'u', ziel:zi, n:zi === 'hk' || zi === 'fc' ? z[t] || 1 : 1, kuehl:!!c.kuehl, name:c.name || ''}; });
-    if (v.circuits.some(c => c.kuehl) && (saCfg.betrieb || 'heiz') === 'heiz') saCfg.betrieb = '2l';
-    if (saCfg.erz === 'de') saCfg.erz = 'therme';
-    saSel = 'custom'; saOpen = true; vertOpen = false; showView('schema'); toast('Kreise aus dem Verteilungsplan in den Schema-Assistenten übernommen');
+  W.querySelector('#abSA')?.addEventListener('click', async () => {
+    if (doc.items.length && !(await confirmBox('Schema neu erzeugen?', 'Das gezeichnete Schema wird durch ein neues aus den Angaben im Assistenten ersetzt (Strg+Z = zurück).', 'Neu erzeugen'))) return;
+    const items = genSchema(schemaCfg()); doc.items = items; views.items = null; vertOpen = false; sel.clear(); commit(); showView('schema'); fit(); toast('Schema neu erzeugt – Strg+Z macht es rückgängig');
   });
 }
 let abKey = '', abDiff = 0;
@@ -1747,9 +1746,25 @@ function renderVert() {
   const v = doc.vert, w = v.water, F = v.floors.length, hr = Math.min(v.heizraum || 0, F - 1), hf = Math.min(w.hausFloor ?? hr, F - 1);
   const opt = (o, cur) => Object.entries(o).map(([k, t]) => `<option value="${k}"${String(k) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const floorsFrom = from => Object.fromEntries(v.floors.map((f, i) => [i, f.name || 'Geschoss ' + (i + 1)]).filter(([i]) => i >= from).reverse());
-  let h = `<div class="lwrap"><section class="lmain">
-    <p style="margin:0 0 10px;color:var(--mut)">Geschosse, Heizkreise, Wasser-Einheiten und Gasgeräte eintragen. Daraus entstehen eigene Planblätter: Heizungs-, Wasser- und Gasverteilung über alle Geschosse.</p>
-    <div class="grp" style="margin-bottom:12px"><button class="btn${vertTab === 'heat' ? ' on' : ''}" data-vt="heat" type="button"><span class="sw" style="background:#d32f2f"></span>Heizung</button><button class="btn${vertTab === 'water' ? ' on' : ''}" data-vt="water" type="button"><span class="sw" style="background:#2e8b3a"></span>Wasser</button><button class="btn${vertTab === 'gas' ? ' on' : ''}" data-vt="gas" type="button"><span class="sw" style="background:#d4a400"></span>Gas</button></div>`;
+  const STEPS = [['bau', 'Gebäude'], ['anlage', 'Erzeuger & Speicher'], ['heat', 'Heiz- und Kühlkreise'], ['water', 'Wasser'], ['gas', 'Gas'], ['make', 'Vorlagen']];
+  if (!v.make) v.make = {schema:true, heat:true};
+  let h = `<div class="lwrap" style="max-width:1400px"><section class="lmain">
+    <p style="margin:0 0 10px;color:var(--mut)">Ein Assistent für alles: Aus denselben Angaben entstehen das Schema und die Verteilungspläne für Heizung, Wasser und Gas – dadurch passen sie immer zusammen.</p>
+    <div class="grp" style="margin-bottom:12px">${STEPS.map(([k, t], i) => `<button class="btn${vertTab === k ? ' on' : ''}" data-vt="${k}" type="button">${i + 1} · ${t}</button>`).join('')}</div>`;
+  if (vertTab === 'bau') {
+    h += `<div class="card" style="margin-bottom:12px"><h3>Geschosse <span style="font-weight:400;color:var(--mut);font-size:13px">– von oben nach unten</span></h3>
+      ${v.floors.map((f, i) => ({f, i})).reverse().map(({f, i}) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:6px;max-width:420px"><input data-f="${i}" value="${esc(f.name)}" aria-label="Geschoss ${i + 1}" style="height:34px;border:1px solid var(--line);border-radius:7px;padding:0 10px"><button class="btn icon danger" data-fd="${i}" type="button" aria-label="Geschoss löschen" title="Geschoss löschen"${v.floors.length < 2 ? ' disabled' : ''}>✕</button></div>`).join('')}
+      <div class="grp"><button class="btn" id="fAddTop" type="button">+ Geschoss oben</button><button class="btn" id="fAddBot" type="button">+ unten</button></div>
+      <label class="fld" style="max-width:420px">Heizraum liegt im<select id="vHr">${opt(Object.fromEntries(v.floors.map((f, i) => [i, f.name || 'Geschoss ' + (i + 1)]).reverse()), hr)}</select></label></div>
+      <div class="card"><h3>Verteilerbalken im Heizraum</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:520px">
+      <label class="fld">Anschluss Wärmeerzeuger<select id="vInlet">${opt({L:'links', R:'rechts', LR:'links und rechts'}, v.inlet)}</select></label>
+      <label class="fld">Dimension Verteilerbalken<input id="vDim" value="${esc(v.dim)}" list="dlDimV"></label></div></div>`;
+  } else if (vertTab === 'anlage') {
+    h += saCardsHtml();
+  } else if (vertTab === 'make') {
+    h += tplHtml() + `<div class="card"><h3>Darstellung im Schema</h3>
+      <label class="fld" style="max-width:420px">Mehrere Heizkörper / Gebläsekonvektoren zeichnen als<select data-sa="mehr"><option value="sym">ein Symbol mit Anzahl (platzsparend)</option><option value="kompakt"${doc.sa.mehr === 'kompakt' ? ' selected' : ''}>jedes Gerät einzeln (kompakt)</option></select></label></div>`;
+  }
   if (vertTab === 'heat') {
     h += abgleichHtml();
     v.circuits.forEach((c, i) => {
@@ -1768,9 +1783,9 @@ function renderVert() {
           <td><input data-c="${i}" data-z="${j}" data-zk="raeume" value="${esc(z.raeume)}" placeholder="${einzeln(z) ? 'optional' : 'z. B. Wohnen, Küche, Bad'}" aria-label="Räume"></td>
           <td style="text-align:center"><input type="checkbox" data-c="${i}" data-z="${j}" data-zk="wmz"${z.wmz ? ' checked' : ''} aria-label="Kalorienzähler" style="width:18px;height:18px"></td>
           <td><button class="btn icon danger" data-c="${i}" data-zd="${j}" type="button" aria-label="Zeile löschen" title="Zeile löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="ph2" style="text-align:center">Noch kein Verteiler</td></tr>'}
-        </tbody></table></div><div><button class="btn" data-za="${i}" type="button">+ Verteiler / Heizkörper</button></div></div>`;
+        </tbody></table></div><div><button class="btn" data-za="${i}" type="button">+ Verbraucher</button></div></div>`;
     });
-    h += `<button class="btn" id="vAdd" type="button"${v.circuits.length >= 8 ? ' disabled' : ''}>+ Heizkreis</button>`;
+    h += `<button class="btn" id="vAdd" type="button"${v.circuits.length >= 8 ? ' disabled' : ''}>+ Kreis</button>`;
   } else if (vertTab === 'water') {
     h += `<div class="card" style="margin-bottom:12px"><h3>Hausanschluss und Warmwasser</h3>
       <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
@@ -1788,7 +1803,7 @@ function renderVert() {
         <td><select data-u="${j}" data-uk="zm" aria-label="Zirkulation bei WW-Zähler"${u.ww === false || !u.wzw || !u.zirk || w.ww === 'de' || !w.zirk ? ' disabled' : ''}>${opt({'':'wie oben', vor:'vor Zähler', zaehler:'Zirk.-Zähler'}, u.zm || '')}</select></td>
         <td><button class="btn icon danger" data-ud="${j}" type="button" aria-label="Einheit löschen" title="Einheit löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="9" class="ph2" style="text-align:center">Noch keine Einheit</td></tr>'}
       </tbody></table></div><div><button class="btn" id="uAdd" type="button">+ Einheit / Bereich</button></div></div>`;
-  } else {
+  } else if (vertTab === 'gas') {
     const g = v.gas, gf = Math.min(g.floor ?? hr, F - 1);
     h += `<div class="card" style="margin-bottom:12px"><h3>Versorgung</h3>
       <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px">
@@ -1814,28 +1829,30 @@ function renderVert() {
         <td><button class="btn icon danger" data-dd="${j}" type="button" aria-label="Gerät löschen" title="Gerät löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="8" class="ph2" style="text-align:center">Noch kein Gerät</td></tr>'}
       </tbody></table></div><div><button class="btn" id="dAdd" type="button">+ Gerät</button></div></div>`;
   }
-  const hasPrev = vertTab === 'heat' ? v.circuits.length : vertTab === 'water' ? w.units.length : v.gas.devices.length;
-  h += `${dl('dlDimV', DIMS)}<h2 class="lh">Vorschau ${{heat:'Heizung', water:'Wasser', gas:'Gas'}[vertTab]}</h2><div class="prev" id="vPrev">${hasPrev ? planPreview(vertTab) : '<div class="ph2" style="padding:30px;text-align:center">Noch nichts eingetragen</div>'}</div></section>
+  const PV = {schema:'Schema', heat:'Heizung', water:'Wasser', gas:'Gas'};
+  h += `${dl('dlDimV', DIMS)}<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px"><h2 class="lh" style="margin:0">Vorschau</h2><div class="grp">${Object.entries(PV).map(([k, t]) => `<button class="btn${pvTab === k ? ' on' : ''}" data-pv="${k}" type="button">${t}</button>`).join('')}</div></div>
+    <div class="prev" id="vPrev" style="margin-top:8px">${anlagePreview(pvTab)}</div></section>
   <aside class="lside">
-    <div class="card"><h3>Geschosse <span style="font-weight:400;color:var(--mut);font-size:13px">– von oben nach unten</span></h3>
-      ${v.floors.map((f, i) => ({f, i})).reverse().map(({f, i}) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:6px"><input data-f="${i}" value="${esc(f.name)}" aria-label="Geschoss ${i + 1}" style="height:34px;border:1px solid var(--line);border-radius:7px;padding:0 10px"><button class="btn icon danger" data-fd="${i}" type="button" aria-label="Geschoss löschen" title="Geschoss löschen"${F <= 1 ? ' disabled' : ''}>✕</button></div>`).join('')}
-      <div class="grp"><button class="btn" id="fAddTop" type="button">+ Geschoss oben</button><button class="btn" id="fAddBot" type="button">+ unten</button></div>
-      <label class="fld">Heizraum liegt im<select id="vHr">${opt(Object.fromEntries(v.floors.map((f, i) => [i, f.name || 'Geschoss ' + (i + 1)]).reverse()), hr)}</select></label></div>
-    ${vertTab === 'heat' ? `<div class="card"><h3>Verteilerbalken</h3>
-      <label class="fld">Anschluss Wärmeerzeuger<select id="vInlet">${opt({L:'links', R:'rechts', LR:'links und rechts'}, v.inlet)}</select></label>
-      <label class="fld">Dimension Verteilerbalken<input id="vDim" value="${esc(v.dim)}" list="dlDimV"></label></div>` : ''}
     ${vertTab === 'gas' ? `<div class="card"><h3>Normen-Check</h3><div id="gCheck">${gasCheckHtml()}</div></div>` : ''}
-    <div class="card"><h3>Pläne erzeugen</h3>
-      ${[['sheet', 'Wasser als eigenes Blatt „Wasserverteilungsplan“'], ['heat', 'Wasser im Heizungsplan mit einzeichnen'], ['none', 'ohne Wasserplan']].map(([k, t]) => `<label class="chk"><input type="radio" name="wmode" value="${k}"${w.mode === k ? ' checked' : ''}>${t}</label>`).join('')}
-      <label class="chk"><input type="checkbox" id="gOn"${v.gas.mode === 'sheet' ? ' checked' : ''}>Gasplan als eigenes Blatt</label></div>
-    <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">${doc.items2.length || doc.items3.length ? 'Pläne neu erzeugen' : 'Pläne erzeugen'}</button>
-    ${doc.items2.length || doc.items3.length ? '<button class="btn" id="vBack" type="button" style="justify-content:center">Zurück zum Plan (ohne Änderung)</button>' : ''}
-    <p class="note" style="margin:0">Neu erzeugen ersetzt die Planblätter – Änderungen von Hand darauf gehen verloren (Strg+Z macht es rückgängig). Wasserzähler und Kalorienzähler kommen in die Materialliste; der Hauptwasserzähler gehört dem Netzbetreiber und wird nicht mitgezählt.</p>
+    <div class="card"><h3>Erzeugen</h3>
+      <label class="chk"><input type="checkbox" id="mkS"${v.make.schema !== false ? ' checked' : ''}>Schema</label>
+      <label class="chk"><input type="checkbox" id="mkH"${v.make.heat !== false ? ' checked' : ''}>Verteilungsplan Heizung</label>
+      <div class="ph">Wasser</div>
+      ${[['sheet', 'eigenes Blatt „Wasserverteilungsplan“'], ['heat', 'im Heizungsplan mit einzeichnen'], ['none', 'kein Wasserplan']].map(([k, t]) => `<label class="chk"><input type="radio" name="wmode" value="${k}"${w.mode === k ? ' checked' : ''}>${t}</label>`).join('')}
+      <label class="chk"><input type="checkbox" id="gOn"${v.gas.mode === 'sheet' ? ' checked' : ''}>Gasverteilungsplan</label></div>
+    <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">Schema und Pläne erzeugen</button>
+    <button class="btn" id="vBack" type="button" style="justify-content:center">Schließen (ohne Erzeugen)</button>
+    <p class="note" style="margin:0">Erzeugen ersetzt das Schema und die angehakten Planblätter – Änderungen von Hand darauf gehen verloren (Strg+Z macht es rückgängig). Wasserzähler und Kalorienzähler kommen in die Materialliste; der Hauptwasserzähler gehört dem Netzbetreiber und wird nicht mitgezählt.</p>
   </aside></div>`;
   const W = $('#vertView'); const st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
-  const upd = () => { const p = W.querySelector('#vPrev'); if (p && hasPrev) p.innerHTML = planPreview(vertTab); const c = W.querySelector('#gCheck'); if (c) c.innerHTML = gasCheckHtml(); };
+  const upd = () => { const p = W.querySelector('#vPrev'); if (p) p.innerHTML = anlagePreview(pvTab); const c = W.querySelector('#gCheck'); if (c) c.innerHTML = gasCheckHtml(); };
   const num = new Set(['floor', 'n']);
-  W.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', () => { vertTab = b.dataset.vt; renderVert(); }));
+  W.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', () => { vertTab = b.dataset.vt; pvTab = ({anlage:'schema', heat:'heat', water:'water', gas:'gas'})[vertTab] || pvTab; W.scrollTop = 0; renderVert(); }));
+  W.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => { pvTab = b.dataset.pv; renderVert(); }));
+  if (vertTab === 'anlage' || vertTab === 'make') saBind(W);
+  if (vertTab === 'make') tplBind(W);
+  W.querySelector('#mkS').addEventListener('change', e => { v.make.schema = e.target.checked; commit(); });
+  W.querySelector('#mkH').addEventListener('change', e => { v.make.heat = e.target.checked; commit(); });
   W.querySelectorAll('[data-ck]').forEach(f => { const c = v.circuits[+f.dataset.c], k = f.dataset.ck;
     f.addEventListener('input', () => { c[k] = f.value; if (f.tagName !== 'SELECT') upd(); });
     f.addEventListener('change', () => { commit(); upd(); }); });
@@ -1878,13 +1895,13 @@ function renderVert() {
     if (v.gas.floor > i || v.gas.floor >= v.floors.length) v.gas.floor = Math.max(0, v.gas.floor - 1);
     if (v.heizraum > i || v.heizraum >= v.floors.length) v.heizraum = Math.max(0, v.heizraum - 1);
     if (w.hausFloor > i || w.hausFloor >= v.floors.length) w.hausFloor = Math.max(0, w.hausFloor - 1); commit(); renderVert(); }));
-  W.querySelector('#fAddTop').addEventListener('click', () => { v.floors.push({name:['KG', 'EG', 'OG', 'DG', '2. OG', '3. OG'][v.floors.length] || 'Geschoss ' + (v.floors.length + 1)}); commit(); renderVert(); });
-  W.querySelector('#fAddBot').addEventListener('click', () => { v.floors.unshift({name:'UG'}); shiftFloors(f => f + 1); v.heizraum = (v.heizraum || 0) + 1; w.hausFloor = (w.hausFloor || 0) + 1; v.gas.floor = (v.gas.floor || 0) + 1; commit(); renderVert(); });
-  W.querySelector('#vHr').addEventListener('change', e => { v.heizraum = Number(e.target.value); commit(); renderVert(); });
+  W.querySelector('#fAddTop')?.addEventListener('click', () => { v.floors.push({name:['KG', 'EG', 'OG', 'DG', '2. OG', '3. OG'][v.floors.length] || 'Geschoss ' + (v.floors.length + 1)}); commit(); renderVert(); });
+  W.querySelector('#fAddBot')?.addEventListener('click', () => { v.floors.unshift({name:'UG'}); shiftFloors(f => f + 1); v.heizraum = (v.heizraum || 0) + 1; w.hausFloor = (w.hausFloor || 0) + 1; v.gas.floor = (v.gas.floor || 0) + 1; commit(); renderVert(); });
+  W.querySelector('#vHr')?.addEventListener('change', e => { v.heizraum = Number(e.target.value); commit(); renderVert(); });
   W.querySelector('#vInlet')?.addEventListener('change', e => { v.inlet = e.target.value; commit(); upd(); });
   W.querySelector('#vDim')?.addEventListener('change', e => { v.dim = e.target.value; commit(); });
-  W.querySelector('#vApply').addEventListener('click', applyPlan);
-  W.querySelector('#vBack')?.addEventListener('click', () => { vertOpen = false; showView('plan'); });
+  W.querySelector('#vApply').addEventListener('click', anlageErzeugen);
+  W.querySelector('#vBack').addEventListener('click', () => { vertOpen = false; showView(view); });
 }
 
 // ------------------------------------------------------------------ Export / Druck
@@ -1919,7 +1936,6 @@ const SA_STD = [
   {name:'Solar + Kombispeicher + Gaskessel', cfg:{erz:'kessel', speicher:'kombi', hk:[{art:'m', ziel:'fbh'}], solar:true, hp:false, sich:true, zirk:false, wwm:true, ha:true}},
   {name:'Elektro-Durchlauferhitzer', cfg:{erz:'de', speicher:'none', hk:[], solar:false, hp:false, sich:false, zirk:false, wwm:false, ha:true}},
 ];
-let saCfg = clone(SA_STD[0].cfg), saSel = 'std0', saMode = 'replace', saOpen = false;
 const loadTpl = () => { try { return JSON.parse(localStorage.getItem('hs-templates') || '[]'); } catch (e) { return []; } };
 const saveTpl = l => { try { localStorage.setItem('hs-templates', JSON.stringify(l)); } catch (e) { toast('Vorlagen konnten nicht gespeichert werden.', 'err'); } };
 function genSchema(c) {
@@ -1979,35 +1995,37 @@ function genSchema(c) {
       const i = c.hk.indexOf(h), kalt = mode === 'k' || (mode === '2' && h.kuehl);
       const vm = mode === 'k' ? 'kvl' : kalt ? 'hkvl' : 'vl', rm = mode === 'k' ? 'krl' : kalt ? 'hkrl' : 'rl';
       const n = h.ziel === 'fc' || h.ziel === 'hk' ? Math.max(1, Math.min(40, Number(h.n) || 1)) : 1, kompakt = c.mehr === 'kompakt' && n > 1;
-      mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, Y - 140, {label:'HKR' + (i + 1), sub:[h.name || '', kalt ? (mode === 'k' ? 'Kühlen' : 'Heizen / Kühlen') : ''].filter(Boolean).join(' · ')});
+      mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, Y - 140, {label:'HKR' + (i + 1), sub:h.name || (kalt ? (mode === 'k' ? 'Kühlen' : 'Heizen / Kühlen') : '')});
       if (mode === '2' && !kalt) mk('zv', x - 20, Y - 20, {rot:1, label:'ZV' + (i + 1), sub:'zu im Kühlbetrieb'});
       else P(mode === 'k' ? 'kvl' : VM, [[x - 20, Y - 40], [x - 20, Y]]);
       P(mode === 'k' ? 'krl' : RM, [[x + 20, Y - 40], [x + 20, Y + 40]]);
+      const off = h.wmz ? 60 : 0, Yc = Y - off;   // Kalorienzähler im Rücklauf über der Gruppe
+      if (h.wmz) { P(vm, [[x - 20, Y - 240], [x - 20, Yc - 240]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260]]); mk('wmz', x + 20, Y - 280, {rot:1, label:'WMZ' + (i + 1)}); }
       if (h.ziel === 'fbh' || h.ziel === 'kd') {
-        mk(h.ziel, x, Y - 320, {rot:2, mir:true, label:(h.ziel === 'kd' ? 'KD' : 'FBH') + (i + 1)});
-        P(vm, [[x - 20, Y - 240], [x - 20, Y - 260], [x - 40, Y - 260], [x - 40, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260], [x + 40, Y - 260], [x + 40, Y - 280]]);
-        if (kalt) { mk('tpw', x + 100, Y - 300, {label:'TPW'}); mk('rfh', x + 100, Y - 360, {label:'RF'}); }
+        mk(h.ziel, x, Yc - 320, {rot:2, mir:true, label:(h.ziel === 'kd' ? 'KD' : 'FBH') + (i + 1)});
+        P(vm, [[x - 20, Yc - 240], [x - 20, Yc - 260], [x - 40, Yc - 260], [x - 40, Yc - 280]]); P(rm, [[x + 20, Yc - 240], [x + 20, Yc - 260], [x + 40, Yc - 260], [x + 40, Yc - 280]]);
+        if (kalt) { mk('tpw', x - 40, Yc - 400, {label:'TPW'}); mk('rfh', x + 40, Yc - 400, {label:'RF'}); }
       } else if (h.ziel === 'hk' && !kompakt) {   // ein Symbol, Anzahl am Symbol
-        mk('hk', x, Y - 280, {label:'HK' + (i + 1), qty:n}); P(vm, [[x - 20, Y - 240], [x - 20, Y - 260]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260]]);
+        mk('hk', x, Yc - 280, {label:'HK' + (i + 1), qty:n}); P(vm, [[x - 20, Yc - 240], [x - 20, Yc - 260]]); P(rm, [[x + 20, Yc - 240], [x + 20, Yc - 260]]);
       } else if (h.ziel === 'hk') {   // einzeln, kompakt in zwei Spalten an gemeinsamen Steigleitungen
-        const rows = Math.ceil(n / 2), yr = j => Y - 300 - j * 80;
+        const rows = Math.ceil(n / 2), yr = j => Yc - 300 - j * 80;
         for (let k = 0; k < n; k++) { const j = k >> 1, y = yr(j), left = !(k & 1), hx = left ? x - 100 : x + 100;
           mk('hk', hx, y, {label:'HK' + (i + 1) + '.' + (k + 1)});
           P(vm, left ? [[hx + 20, y + 20], [x - 20, y + 20]] : [[x - 20, y + 20], [hx - 20, y + 20]]);
           P(rm, left ? [[hx - 20, y + 20], [hx - 20, y + 40], [x + 20, y + 40]] : [[hx + 20, y + 20], [hx + 20, y + 40], [x + 20, y + 40]]); }
-        P(vm, [[x - 20, Y - 240], [x - 20, yr(rows - 1) + 20]]); P(rm, [[x + 20, Y - 240], [x + 20, yr(rows - 1) + 40]]);
+        P(vm, [[x - 20, Yc - 240], [x - 20, yr(rows - 1) + 20]]); P(rm, [[x + 20, Yc - 240], [x + 20, yr(rows - 1) + 40]]);
       } else if (n === 1 || !kompakt || h.ziel === 'kreg') {   // ein Gebläsekonvektor / Kühlregister (Anzahl am Symbol)
-        mk(h.ziel === 'kreg' ? 'kreg' : 'fc', x, Y - 320, {label:(h.ziel === 'kreg' ? 'KR' : 'FC') + (i + 1), qty:h.ziel === 'kreg' ? 1 : n});
-        P(vm, [[x - 20, Y - 240], [x - 20, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 280]]);
-        if (kalt) { P('kond', [[x + 60, Y - 300], [x + 60, Y - 280]]); mk('siph', x + 60, Y - 260, {qty:h.ziel === 'kreg' ? 1 : n}); }
+        mk(h.ziel === 'kreg' ? 'kreg' : 'fc', x, Yc - 320, {label:(h.ziel === 'kreg' ? 'KR' : 'FC') + (i + 1), qty:h.ziel === 'kreg' ? 1 : n});
+        P(vm, [[x - 20, Yc - 240], [x - 20, Yc - 280]]); P(rm, [[x + 20, Yc - 240], [x + 20, Yc - 280]]);
+        if (kalt) { P('kond', [[x + 60, Yc - 300], [x + 60, Yc - 280]]); mk('siph', x + 60, Yc - 260, {qty:h.ziel === 'kreg' ? 1 : n}); }
       } else {                // mehrere Gebläsekonvektoren an Verteilleitungen
         const last = x + (n - 1) * 180;
-        P(vm, [[x - 20, Y - 240], [x - 20, Y - 280], [last - 20, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260], [last + 20, Y - 260]]);
+        P(vm, [[x - 20, Yc - 240], [x - 20, Yc - 280], [last - 20, Yc - 280]]); P(rm, [[x + 20, Yc - 240], [x + 20, Yc - 260], [last + 20, Yc - 260]]);
         for (let k = 0; k < n; k++) { const fx = x + k * 180;
-          mk('fc', fx, Y - 400, {label:'FC' + (i + 1) + '.' + (k + 1)});
-          P(vm, [[fx - 20, Y - 360], [fx - 20, Y - 280]]);
-          P(rm, [[fx + 20, Y - 360], [fx + 20, Y - 260]]);
-          if (kalt) { P('kond', [[fx + 60, Y - 380], [fx + 60, Y - 360]]); mk('siph', fx + 60, Y - 340); } }
+          mk('fc', fx, Yc - 400, {label:'FC' + (i + 1) + '.' + (k + 1)});
+          P(vm, [[fx - 20, Yc - 360], [fx - 20, Yc - 280]]);
+          P(rm, [[fx + 20, Yc - 360], [fx + 20, Yc - 260]]);
+          if (kalt) { P('kond', [[fx + 60, Yc - 380], [fx + 60, Yc - 360]]); mk('siph', fx + 60, Yc - 340); } }
       }
       vE = Math.max(vE, x - 20); rE = Math.max(rE, x + 20);
       x += h.ziel === 'hk' ? (kompakt ? 360 : 200) : kompakt ? Math.max(200, (n - 1) * 180 + 220) : 200;
@@ -2105,93 +2123,78 @@ function genSchema(c) {
   }
   return out;
 }
-function saPreview() {
-  const items = genSchema(saCfg), b = bounds(items) || [0, 0, 400, 300], pad = 20;
-  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau des Schemas" font-family="Segoe UI,Arial,sans-serif" style="width:100%;height:auto;max-height:420px;background:#fff;border:1px solid var(--line);border-radius:6px"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+// ------------------------------------------------------------------ Anlagen-Assistent: gemeinsame Angaben für Schema und Pläne
+const ZIEL_NAME = {hk:'Heizkörper', fbh:'Fußbodenheizung', fc:'Gebläsekonvektoren', kd:'Kühldecke', kreg:'Kühlregister'};
+function circuitsToHk(cs) {   // Heizkreise des Verteilungsplans → Kreise für das Schema (ein Sinnbild je Kreis)
+  const order = ['fbhv', 'kd', 'fc', 'kreg', 'hk', 'hkv'], map = {fbhv:'fbh', kd:'kd', fc:'fc', kreg:'kreg', hk:'hk', hkv:'hk'};
+  return cs.map(c => { const z = vertZ(c), t = order.find(k => z[k]) || 'hk', ziel = map[t];
+    return {art:c.art || 'u', name:c.name || '', kuehl:!!c.kuehl, wmz:!!c.wmz, ziel, n:ziel === 'hk' ? (z.hk || 0) + (z.hkv || 0) || 1 : ziel === 'fc' ? z.fc || 1 : 1}; });
 }
-function tplPreview(items) {
-  const b = bounds(items) || [0, 0, 400, 300], pad = 20;
-  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau der Vorlage" style="width:100%;height:auto;max-height:420px;background:#fff;border:1px solid var(--line);border-radius:6px"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+function hkToCircuits(hk) {
+  const v = doc.vert, F = v.floors.length, fl = Math.min(F - 1, Math.min(v.heizraum || 0, F - 1) + 1);
+  const z = h => h.ziel === 'fbh' ? {typ:'fbhv', n:6} : h.ziel === 'kd' ? {typ:'kd', n:4} : h.ziel === 'fc' ? {typ:'fc', n:h.n || 1} : h.ziel === 'kreg' ? {typ:'kreg', n:1} : {typ:'hk', n:h.n || 6};
+  return (hk || []).map(h => ({name:h.name || ZIEL_NAME[h.ziel] || '', art:h.art || 'u', dim:'DN 25', kuehl:!!h.kuehl, wmz:!!h.wmz, ziele:[{floor:fl, ...z(h), raeume:'', wmz:false}]}));
 }
-function saInsert(items) {
-  items = items.map(i => ({...clone(i), id:uid()}));
-  if (saMode === 'add' && doc.items.length) {
-    const b = bounds(doc.items), nb = bounds(items), dx = snap(b[2] - nb[0] + 200), dy = snap(b[1] - nb[1]);
-    for (const i of items) { if (i.t === 'pipe') i.pts = i.pts.map(q => [q[0] + dx, q[1] + dy]); else { i.x += dx; i.y += dy; } }
-    doc.items.push(...items);
-  } else doc.items = items;
-  saOpen = false; sel = new Set(items.map(i => i.id)); commit(); showView('schema'); fit();
-  toast(saMode === 'add' ? 'Zum Schema hinzugefügt' : 'Schema erzeugt – Strg+Z macht es rückgängig');
-}
-function renderSA() {
-  const own = loadTpl(), c = saCfg, ownSel = saSel.startsWith('own') ? own[+saSel.slice(3)] : null;
+const schemaCfg = () => ({...doc.sa, hk:circuitsToHk(doc.vert.circuits)});
+function saCardsHtml() {
+  const c = doc.sa;
   const chips = (k, o) => `<div class="grp">${Object.entries(o).map(([v, t]) => `<button type="button" class="btn${c[k] === v ? ' on' : ''}" data-sc="${k}" data-sv="${v}">${t}</button>`).join('')}</div>`;
   const ck = (k, t, dis) => `<label class="chk"><input type="checkbox" data-sk="${k}"${c[k] ? ' checked' : ''}${dis ? ' disabled' : ''}>${t}</label>`;
   const de = c.erz === 'de', bet = de ? 'heiz' : c.betrieb || 'heiz', cool = bet !== 'heiz', wpOk = c.erz === 'wp' || c.erz === 'hybrid';
-  const sel = (i, k, o, cur, lab) => `<select data-hi="${i}" data-hk="${k}" aria-label="${lab}">${Object.entries(o).map(([v, t]) => `<option value="${v}"${String(cur) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  let h = `<div class="lwrap" style="max-width:1340px"><aside class="lside" style="flex:1 1 240px;max-width:280px"><div class="card"><h3>Vorlagen</h3>
-    <div class="ph">Standard</div>
-    ${SA_STD.map((t, i) => `<button type="button" class="btn${saSel === 'std' + i ? ' on' : ''}" data-tpl="std${i}" style="height:auto;min-height:36px;white-space:normal;text-align:left;justify-content:flex-start;padding:6px 10px">${esc(t.name)}</button>`).join('')}
-    <div class="ph" style="margin-top:4px">Eigene</div>
-    ${own.map((t, i) => `<button type="button" class="btn${saSel === 'own' + i ? ' on' : ''}" data-tpl="own${i}" style="height:auto;min-height:36px;white-space:normal;text-align:left;justify-content:flex-start;padding:6px 10px;flex-direction:column;align-items:flex-start;gap:0">${esc(t.name)}<span style="font-size:11px;color:var(--mut);font-weight:400">gespeichert ${esc(t.date || '')}</span></button>`).join('') || '<p class="note" style="margin:0">Noch keine eigenen Vorlagen. Zeichne ein Schema und speichere es rechts als Vorlage.</p>'}
-    ${ownSel ? '<div class="grp"><button class="btn" id="tRen" type="button">Umbenennen</button><button class="btn danger" id="tDel" type="button">Löschen</button></div>' : ''}
-    <div class="grp"><button class="btn" id="tExp" type="button"${own.length ? '' : ' disabled'}>Export</button><button class="btn" id="tImp" type="button">Import</button></div></div></aside>
-  <section class="lmain" style="flex:999 1 480px">`;
-  if (ownSel) h += `<div class="card"><h3>Eigene Vorlage: ${esc(ownSel.name)}</h3><p class="note" style="margin:0">Eigene Vorlagen werden so übernommen, wie sie gespeichert wurden. Für ein neues Schema mit dem Assistenten links eine Standard-Vorlage wählen oder unten die Schritte einstellen.</p><button class="btn" id="tToAsst" type="button" style="align-self:flex-start">Zum Assistenten</button></div>`;
-  else h += `<div class="card" style="margin-bottom:12px"><h3>1 · Wärmeerzeuger</h3>${chips('erz', SA_ERZ)}
+  return `<div class="card" style="margin-bottom:12px"><h3>Wärmeerzeuger</h3>${chips('erz', SA_ERZ)}
       <div class="grp" style="gap:6px 18px">${ck('solar', 'Solaranlage', de || bet === '2l' || !['wws', 'puffer_wws', 'kombi'].includes(c.speicher))}${ck('hp', 'Elektro-Heizpatrone', de || c.speicher === 'none')}${ck('sich', 'Sicherheitsgruppe (SV, Ausdehnungsgefäß, Entlüfter)', de)}</div>
       ${c.erz === 'hybrid' ? `<label class="chk">Gaskessel als <select data-sa="gasArt" aria-label="Gaskessel als"><option value="therme"${c.gasArt !== 'kessel' ? ' selected' : ''}>Wandtherme</option><option value="kessel"${c.gasArt === 'kessel' ? ' selected' : ''}>Standkessel</option></select></label>` : ''}
       ${c.solar && !['wws', 'puffer_wws', 'kombi'].includes(c.speicher) ? '<p class="note" style="margin:0">Solar braucht WW-Speicher, Puffer + WW-Speicher oder Kombispeicher.</p>' : ''}</div>
-    <div class="card" style="margin-bottom:12px"><h3>2 · Heizen / Kühlen</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer nur Warmwasser.</p>' : chips('betrieb', SA_BET)}
+    <div class="card" style="margin-bottom:12px"><h3>Heizen / Kühlen</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer nur Warmwasser.</p>' : chips('betrieb', SA_BET)}
       ${cool ? `<div class="ph">Kälte kommt von</div><div class="grp">${[['wp', 'Wärmepumpe reversibel', !wpOk], ['km', 'eigener Kältemaschine', false]].map(([v, t, dis]) => `<button type="button" class="btn${(c.kaelte !== 'km' && wpOk ? 'wp' : 'km') === v ? ' on' : ''}" data-sc="kaelte" data-sv="${v}"${dis ? ' disabled' : ''}>${t}</button>`).join('')}</div>
         ${!wpOk ? '<p class="note" style="margin:0">Kühlen über die Wärmepumpe geht nur mit Wärmepumpe oder Hybrid als Erzeuger – sonst wird eine Kältemaschine eingezeichnet.</p>' : ''}
         ${bet === '4l' ? `<div class="ph">Kältespeicher</div>${chips('kspeicher', {kpuf:'mit Kältepuffer', none:'ohne Kältepuffer'})}` : ''}` : ''}
       ${de ? '' : ck('trenn', bet === '4l' ? 'Systemtrennung mit Wärmetauscher im Kältekreis (z. B. Sole/Glykol primär)' : 'Systemtrennung mit Wärmetauscher (z. B. Sole/Glykol oder Fremdkreis primär)')}
-      ${bet === '2l' ? '<p class="note" style="margin:0">2-Leiter: Erzeuger, Puffer und gekühlte Kreise führen im Winter Heizwasser, im Sommer Kaltwasser. Der WW-Speicher hängt direkt am Erzeuger und bleibt im Heizbetrieb; nicht gekühlte Kreise bekommen ein Zonenventil.</p>' : bet === '4l' ? '<p class="note" style="margin:0">4-Leiter: Heizung bleibt wie gewohnt, Kreise mit „Kühlkreis“ hängen an einem eigenen Kältekreis unterhalb.</p>' : ''}</div>
-    <div class="card" style="margin-bottom:12px"><h3>3 · Speicher</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer ohne Speicher.</p>' : chips('speicher', SA_SP)}
+      ${bet === '2l' ? '<p class="note" style="margin:0">2-Leiter: Erzeuger, Puffer und gekühlte Kreise führen im Winter Heizwasser, im Sommer Kaltwasser. Der WW-Speicher hängt direkt am Erzeuger und bleibt im Heizbetrieb; nicht gekühlte Kreise bekommen ein Zonenventil. Welche Kreise mitkühlen, stellst du in Schritt 3 ein („kühlt mit“).</p>' : bet === '4l' ? '<p class="note" style="margin:0">4-Leiter: Heizung bleibt wie gewohnt, Kreise mit „kühlt mit“ (Schritt 3) hängen an einem eigenen Kältekreis.</p>' : ''}</div>
+    <div class="card" style="margin-bottom:12px"><h3>Speicher</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer ohne Speicher.</p>' : chips('speicher', SA_SP)}
       ${c.erz === 'therme' && c.speicher === 'none' ? '<p class="note" style="margin:0">Ohne Speicher wird die Therme als Kombitherme mit Warmwasser direkt gezeichnet.</p>' : ''}
       ${bet === '2l' && ['hyg', 'kombi'].includes(c.speicher) ? '<p class="note" style="margin:0">Im 2-Leiter-Kühlbetrieb wird daraus Heiz-/Kühlpuffer + WW-Speicher (Trinkwasser darf nicht über den kalten Puffer laufen).</p>' : bet === '2l' && c.speicher === 'puffer_wws' ? '<p class="note" style="margin:0">Der Puffer wird als Heiz-/Kühlpuffer mit diffusionsdichter Dämmung gezeichnet.</p>' : ''}</div>
-    <div class="card" style="margin-bottom:12px"><h3>4 · Heiz- und Kühlkreise</h3>${de ? '<p class="note" style="margin:0">Keine Heizung beim Elektro-Durchlauferhitzer.</p>' : `<div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:9%">Nr.</th><th style="width:22%">Pumpengruppe</th><th style="width:30%">Verbraucher</th><th style="width:11%">Anzahl</th>${cool ? '<th style="width:20%">Kühlen</th>' : ''}<th style="width:8%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
-      ${c.hk.map((k, i) => `<tr><td>HKR${i + 1}</td><td>${sel(i, 'art', {u:'ungemischt', m:'gemischt'}, k.art, 'Pumpengruppe')}</td>
-        <td>${sel(i, 'ziel', SA_ZIEL, k.ziel, 'Verbraucher')}</td>
-        <td>${k.ziel === 'fc' || k.ziel === 'hk' ? `<input data-hi="${i}" data-hk="n" type="number" min="1" max="40" value="${esc(k.n || 1)}" aria-label="Anzahl">` : '<span class="ph2">1</span>'}</td>
-        ${cool ? `<td>${bet === '4l' ? sel(i, 'kuehl', {'':'Heizkreis', '1':'Kühlkreis'}, k.kuehl ? '1' : '', 'Kreis') : `<label class="chk" style="white-space:nowrap"><input type="checkbox" data-hi="${i}" data-hkb="kuehl"${k.kuehl ? ' checked' : ''} style="width:18px;height:18px;flex:none">kühlt mit</label>`}</td>` : ''}
-        <td><button class="btn icon danger" data-hd="${i}" type="button" aria-label="Kreis löschen" title="Kreis löschen">✕</button></td></tr>`).join('') || `<tr><td colspan="${cool ? 6 : 5}" class="ph2" style="text-align:center">Kein Kreis</td></tr>`}</tbody></table></div>
-      <div><button class="btn" id="hAdd" type="button"${c.hk.length >= 6 ? ' disabled' : ''}>+ Heizkreis</button></div>
-      ${c.hk.some(k => (k.ziel === 'hk' || k.ziel === 'fc') && (Number(k.n) || 1) > 1) ? `<label class="fld" style="max-width:420px">Mehrere Heizkörper / Gebläsekonvektoren zeichnen als<select data-sa="mehr"><option value="sym">ein Symbol mit Anzahl (platzsparend)</option><option value="kompakt"${c.mehr === 'kompakt' ? ' selected' : ''}>jedes Gerät einzeln (kompakt)</option></select></label>` : ''}`}</div>
-    <div class="card"><h3>5 · Warmwasser</h3><div class="grp" style="gap:6px 18px">${ck('zirk', 'Zirkulation mit Pumpe', de || !['wws', 'puffer_wws'].includes(c.speicher))}${ck('wwm', 'Warmwassermischer', de || c.speicher === 'none')}${ck('ha', 'Hausanschluss Kaltwasser mit Druckminderer')}</div></div>
-    <p class="note" style="margin:10px 0 0">Automatisch ergänzt: bei Holz- und Pelletkessel die Rücklaufanhebung, beim WW-Speicher die Ladepumpe, bei Solar die Solarstation mit Ausdehnungsgefäß${cool ? '; bei gekühlter Fußbodenheizung oder Kühldecke Taupunktwächter und Raumfühler, bei Gebläsekonvektoren und Kühlregistern die Kondensatleitung mit Siphon' : ''}.</p>`;
-  h += `</section><aside class="lside" style="flex:1 1 360px;max-width:440px"><div class="card"><h3>Vorschau</h3>${ownSel ? tplPreview(ownSel.items) : saPreview()}
-      <label class="chk"><input type="radio" name="saMode" value="replace"${saMode === 'replace' ? ' checked' : ''}>Schema ersetzen</label>
-      <label class="chk"><input type="radio" name="saMode" value="add"${saMode === 'add' ? ' checked' : ''}>zum bestehenden Schema dazu</label>
-      <button class="btn pri" id="saGo" type="button" style="height:40px;justify-content:center">Ins Schema übernehmen</button>
-      <button class="btn" id="saSave" type="button" style="justify-content:center"${doc.items.length ? '' : ' disabled'}>Aktuelles Schema als Vorlage speichern …</button>
-      <button class="btn" id="saBack" type="button" style="justify-content:center">Zurück zum Schema</button></div>
-    <p class="note" style="margin:0">Vorlagen bleiben in der App gespeichert und stehen in jedem Projekt zur Verfügung. Über Export/Import lassen sie sich auf einen zweiten PC übertragen.</p></aside></div>`;
-  const W = $('#saView'), st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
-  W.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { saSel = b.dataset.tpl; if (saSel.startsWith('std')) saCfg = clone(SA_STD[+saSel.slice(3)].cfg); renderSA(); }));
-  W.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => { c[b.dataset.sc] = b.dataset.sv; saSel = 'custom';
-    if (c.erz === 'de') { c.speicher = 'none'; c.hk = []; }
-    else if (c.erz === 'hybrid' && b.dataset.sc === 'erz' && ['none', 'wws'].includes(c.speicher)) c.speicher = 'puffer_wws'; else if (!c.hk.length && b.dataset.sc === 'erz') c.hk = [{art:'u', ziel:'hk'}];
-    if (!['wws', 'puffer_wws', 'kombi'].includes(c.speicher)) c.solar = false; if (!['wws', 'puffer_wws'].includes(c.speicher)) c.zirk = false; renderSA(); }));
-  W.querySelectorAll('[data-sa]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sa] = f.value; saSel = 'custom'; renderSA(); }));
-  W.querySelectorAll('[data-sk]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sk] = f.checked; saSel = 'custom'; renderSA(); }));
-  W.querySelectorAll('[data-hk]').forEach(f => f.addEventListener('change', () => { const h = c.hk[+f.dataset.hi], k = f.dataset.hk;
-    h[k] = k === 'n' ? Math.max(1, Math.min(40, Number(f.value) || 1)) : k === 'kuehl' ? !!f.value : f.value; saSel = 'custom'; renderSA(); }));
-  W.querySelectorAll('[data-hkb]').forEach(f => f.addEventListener('change', () => { c.hk[+f.dataset.hi][f.dataset.hkb] = f.checked; saSel = 'custom'; renderSA(); }));
-  W.querySelectorAll('[data-hd]').forEach(b => b.addEventListener('click', () => { c.hk.splice(+b.dataset.hd, 1); saSel = 'custom'; renderSA(); }));
-  W.querySelector('#hAdd')?.addEventListener('click', () => { c.hk.push({art:'m', ziel:'fbh'}); saSel = 'custom'; renderSA(); });
-  W.querySelectorAll('[name="saMode"]').forEach(r => r.addEventListener('change', () => { saMode = r.value; }));
-  W.querySelector('#saGo').addEventListener('click', () => saInsert(ownSel ? ownSel.items : genSchema(saCfg)));
-  W.querySelector('#saBack').addEventListener('click', () => { saOpen = false; showView('schema'); });
-  W.querySelector('#tToAsst')?.addEventListener('click', () => { saSel = 'custom'; renderSA(); });
-  W.querySelector('#saSave').addEventListener('click', async () => {
-    const name = await promptBox('Als Vorlage speichern', 'Name der Vorlage', doc.meta.projekt || 'Meine Vorlage'); if (!name) return;
-    const l = loadTpl(); l.push({name, date:new Date().toLocaleDateString('de-DE'), items:clone(doc.items)}); saveTpl(l); saSel = 'own' + (l.length - 1); toast('Vorlage gespeichert'); renderSA(); });
-  W.querySelector('#tRen')?.addEventListener('click', async () => { const l = loadTpl(), i = +saSel.slice(3); const n = await promptBox('Vorlage umbenennen', 'Neuer Name', l[i].name); if (!n) return; l[i].name = n; saveTpl(l); renderSA(); });
-  W.querySelector('#tDel')?.addEventListener('click', async () => { const l = loadTpl(), i = +saSel.slice(3);
-    if (!(await confirmBox('Vorlage löschen?', `„${l[i].name}“ wird gelöscht.`, 'Löschen'))) return; l.splice(i, 1); saveTpl(l); saSel = 'std0'; saCfg = clone(SA_STD[0].cfg); renderSA(); });
-  W.querySelector('#tExp').addEventListener('click', async () => { const txt = JSON.stringify({app:'hydraulikschema-vorlagen', v:1, templates:loadTpl()}, null, 1);
+    <div class="card"><h3>Warmwasser im Schema</h3><div class="grp" style="gap:6px 18px">${ck('zirk', 'Zirkulation mit Pumpe', de || !['wws', 'puffer_wws'].includes(c.speicher))}${ck('wwm', 'Warmwassermischer', de || c.speicher === 'none')}${ck('ha', 'Hausanschluss Kaltwasser mit Druckminderer')}</div></div>
+    <p class="note" style="margin:10px 0 0">Automatisch ergänzt: bei Holz- und Pelletkessel die Rücklaufanhebung, beim WW-Speicher die Ladepumpe, bei Solar die Solarstation mit Ausdehnungsgefäß${cool ? '; bei gekühlter Fußbodenheizung oder Kühldecke Taupunktwächter und Raumfühler, bei Gebläsekonvektoren und Kühlregistern die Kondensatleitung mit Siphon' : ''}. Die Heiz- und Kühlkreise trägst du in Schritt 3 ein – sie gelten für Schema und Verteilungsplan.</p>`;
+}
+function saBind(W) {
+  const c = doc.sa, done = () => { commit(); renderVert(); };
+  W.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => { c[b.dataset.sc] = b.dataset.sv; tplSel = '';
+    if (c.erz === 'hybrid' && b.dataset.sc === 'erz' && ['none', 'wws'].includes(c.speicher)) c.speicher = 'puffer_wws';
+    if (c.erz === 'de') c.speicher = 'none';
+    if (!['wws', 'puffer_wws', 'kombi'].includes(c.speicher)) c.solar = false; if (!['wws', 'puffer_wws'].includes(c.speicher)) c.zirk = false; done(); }));
+  W.querySelectorAll('[data-sa]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sa] = f.value; tplSel = ''; done(); }));
+  W.querySelectorAll('[data-sk]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sk] = f.checked; tplSel = ''; done(); }));
+}
+let tplSel = '', pvTab = 'schema';
+function tplHtml() {
+  const own = loadTpl(), oi = tplSel.startsWith('own') ? +tplSel.slice(3) : -1;
+  const b = (id, name, sub) => `<button type="button" class="btn${tplSel === id ? ' on' : ''}" data-tpl="${id}" style="height:auto;min-height:36px;white-space:normal;text-align:left;justify-content:flex-start;padding:6px 10px;flex-direction:column;align-items:flex-start;gap:0">${esc(name)}${sub ? `<span style="font-size:11px;color:var(--mut);font-weight:400">${esc(sub)}</span>` : ''}</button>`;
+  return `<div class="card" style="margin-bottom:12px"><h3>Vorlagen</h3><p class="note" style="margin:0">Eine Vorlage anklicken übernimmt ihre Angaben in den Assistenten (Strg+Z = zurück). Danach anpassen und erzeugen.</p>
+    <div class="ph">Standard</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px">${SA_STD.map((t, i) => b('std' + i, t.name)).join('')}</div>
+    <div class="ph" style="margin-top:4px">Eigene</div>
+    ${own.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px">${own.map((t, i) => b('own' + i, t.name, (t.vert ? 'ganze Anlage' : 'nur Schema') + ' · gespeichert ' + (t.date || ''))).join('')}</div>` : '<p class="note" style="margin:0">Noch keine eigenen Vorlagen.</p>'}
+    <div class="grp"><button class="btn" id="tSave" type="button">Aktuelle Anlage als Vorlage speichern …</button>${oi >= 0 ? '<button class="btn" id="tRen" type="button">Umbenennen</button><button class="btn danger" id="tDel" type="button">Löschen</button>' : ''}
+      <button class="btn" id="tExp" type="button"${own.length ? '' : ' disabled'}>Export</button><button class="btn" id="tImp" type="button">Import</button></div>
+    <p class="note" style="margin:0">Eigene Vorlagen speichern die ganze Anlage: Erzeuger, Kreise mit Geschossen und Räumen, Wasser und Gas. Sie bleiben in der App und gelten für jedes Projekt; Export/Import für einen zweiten PC.</p></div>`;
+}
+function tplBind(W) {
+  W.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', async () => {
+    const id = b.dataset.tpl;
+    if (id.startsWith('std')) { const t = SA_STD[+id.slice(3)].cfg, {hk, ...sa} = clone(t); doc.sa = {...newDoc().sa, ...sa}; doc.vert.circuits = hkToCircuits(hk); }
+    else { const t = loadTpl()[+id.slice(3)]; if (!t) return;
+      if (t.vert) { doc.sa = {...newDoc().sa, ...clone(t.sa || {})}; doc.vert = migrateVert(clone(t.vert)); }
+      else { if (!(await confirmBox('Ältere Vorlage', `„${t.name}“ enthält nur ein gezeichnetes Schema. Es ersetzt das aktuelle Schema.`, 'Übernehmen'))) return;
+        doc.items = t.items.map(i => ({...clone(i), id:uid()})); } }
+    tplSel = id; commit(); renderVert(); toast('Vorlage übernommen – Strg+Z macht es rückgängig');
+  }));
+  W.querySelector('#tSave').addEventListener('click', async () => {
+    const name = await promptBox('Als Vorlage speichern', 'Name der Vorlage', doc.meta.projekt || 'Meine Anlage'); if (!name) return;
+    const l = loadTpl(); l.push({name, date:new Date().toLocaleDateString('de-DE'), sa:clone(doc.sa), vert:clone(doc.vert)}); saveTpl(l); tplSel = 'own' + (l.length - 1); toast('Vorlage gespeichert'); renderVert(); });
+  W.querySelector('#tRen')?.addEventListener('click', async () => { const l = loadTpl(), i = +tplSel.slice(3); const n = await promptBox('Vorlage umbenennen', 'Neuer Name', l[i].name); if (!n) return; l[i].name = n; saveTpl(l); renderVert(); });
+  W.querySelector('#tDel')?.addEventListener('click', async () => { const l = loadTpl(), i = +tplSel.slice(3);
+    if (!(await confirmBox('Vorlage löschen?', `„${l[i].name}“ wird gelöscht.`, 'Löschen'))) return; l.splice(i, 1); saveTpl(l); tplSel = ''; renderVert(); });
+  W.querySelector('#tExp').addEventListener('click', async () => { const txt = JSON.stringify({app:'hydraulikschema-vorlagen', v:2, templates:loadTpl()}, null, 1);
     try { if (T && T.dialog && T.fs) { const p = await T.dialog.save({defaultPath:await desk('Hydraulikschema-Vorlagen.json'), filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; await T.fs.writeTextFile(p, txt); toast('Vorlagen exportiert'); }
       else download('Hydraulikschema-Vorlagen.json', txt, 'application/json'); } catch (e) { toast('Export fehlgeschlagen: ' + e, 'err'); } });
   W.querySelector('#tImp').addEventListener('click', async () => {
@@ -2199,8 +2202,39 @@ function renderSA() {
       if (T && T.dialog && T.fs) { const p = await T.dialog.open({multiple:false, defaultPath:await desk(), filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; txt = await T.fs.readTextFile(typeof p === 'string' ? p : p.path); }
       else txt = await new Promise(res => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => res(f.files[0] ? await f.files[0].text() : ''); f.click(); });
       if (!txt) return; const d = JSON.parse(txt); if (!Array.isArray(d.templates)) throw 'keine Vorlagen-Datei';
-      const l = loadTpl(); l.push(...d.templates.filter(t => t && Array.isArray(t.items))); saveTpl(l); toast(d.templates.length + ' Vorlage(n) importiert'); renderSA();
+      const ok = d.templates.filter(t => t && (Array.isArray(t.items) || t.vert)), l = loadTpl(); l.push(...ok); saveTpl(l); toast(ok.length + ' Vorlage(n) importiert'); renderVert();
     } catch (e) { toast('Import fehlgeschlagen: ' + e, 'err'); } });
+}
+function schemaPreview() {
+  const items = genSchema(schemaCfg()), b = bounds(items) || [0, 0, 400, 300], pad = 20;
+  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau Schema" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+}
+function anlagePreview(k) {
+  const v = doc.vert;
+  if (k === 'schema') return schemaPreview();
+  const has = k === 'heat' ? v.circuits.length : k === 'water' ? v.water.units.length : v.gas.devices.length;
+  return has ? planPreview(k) : '<div class="ph2" style="padding:30px;text-align:center">Noch nichts eingetragen</div>';
+}
+// Schema und Pläne aus den gemeinsamen Angaben erzeugen
+function anlageErzeugen() {
+  const v = doc.vert, mk = v.make || (v.make = {schema:true, heat:true}), mode = v.water.mode, gasOn = v.gas.mode === 'sheet' && v.gas.devices.length;
+  const sch = mk.schema !== false, heat = mk.heat !== false && v.circuits.length > 0, water = mode !== 'none' && v.water.units.length > 0;
+  if (!sch && !heat && !water && !gasOn) { toast('Bitte mindestens eins auswählen: Schema, Heizungsplan, Wasserplan oder Gasplan.'); return; }
+  const done = [];
+  if (sch) { const items = genSchema(schemaCfg()); if (items.length) { doc.items = items; done.push('Schema'); views.items = null; } }
+  if (heat || water || gasOn) {
+    doc.items4 = gasOn ? genGas(v) : [];
+    if (mode === 'heat' && heat) {
+      const hH = heatH(v), wH = waterH(v), H = hH.map((h, i) => Math.max(h, wH[i])), wHeat = genPlan(v, {widthOnly:true});
+      doc.items2 = [...genPlan(v, {H, xR:wHeat + 1500, title:'Heizungs- und Wasserverteilung – Übersicht nach Geschossen'}), ...(water ? genWater(v, {H, xOff:wHeat + 360, inHeat:true}) : [])];
+      doc.items3 = [];
+    } else { doc.items2 = heat ? genPlan(v) : []; doc.items3 = water ? genWater(v) : []; }
+    views.items2 = views.items3 = views.items4 = null;
+    if (doc.items2.length) done.push('Heizungsplan'); if (doc.items3.length || (mode === 'heat' && water && heat)) done.push('Wasserplan'); if (doc.items4.length) done.push('Gasplan');
+    planKey = doc.items2.length ? 'items2' : doc.items3.length ? 'items3' : 'items4';
+  }
+  vertOpen = false; sel.clear(); commit(); showView(sch ? 'schema' : 'plan'); fit();
+  toast(done.join(', ') + ' erzeugt – Strg+Z macht es rückgängig');
 }
 // kleine Dialoge (Eingabe / Bestätigung)
 function promptBox(title, label, val) {
@@ -2425,7 +2459,7 @@ function load(txt, path) {
   const d = JSON.parse(txt);
   if (!d || !Array.isArray(d.items)) throw 'Das ist keine Hydraulikschema-Datei.';
   const n = newDoc();
-  doc = {...n, ...d, meta:{...n.meta, ...(d.meta || {})}, settings:{...n.settings, ...(d.settings || {})}, pipeDef:{...n.pipeDef, ...(d.pipeDef || {})}, extra:d.extra || [], vert:d.vert || n.vert};
+  doc = {...n, ...d, meta:{...n.meta, ...(d.meta || {})}, settings:{...n.settings, ...(d.settings || {})}, pipeDef:{...n.pipeDef, ...(d.pipeDef || {})}, extra:d.extra || [], vert:d.vert || n.vert, sa:{...n.sa, ...(d.sa || {})}};
   doc.items2 = d.items2 || []; doc.items3 = d.items3 || []; doc.items4 = d.items4 || [];
   for (const k of ['items', 'items2', 'items3', 'items4']) doc[k] = doc[k].filter(i => i.t !== 'comp' || SYM[i.s]);
   doc.vert = migrateVert(doc.vert);
@@ -2476,25 +2510,25 @@ function showView(v) {
   const canvasView = v === 'schema' || v === 'plan', want = v === 'plan' ? planKey : 'items';
   if (canvasView && want !== sheet) { views[sheet] = {...V}; sheet = want; sel.clear(); if (views[sheet]) Object.assign(V, views[sheet]); else requestAnimationFrame(fit); }
   if (v === 'plan' && !doc.items2.length && !doc.items3.length && !doc.items4.length) vertOpen = true;
-  const asst = (v === 'plan' && vertOpen) || (v === 'schema' && saOpen);
+  const asst = vertOpen && (v === 'plan' || v === 'schema');
   view = v; $('#tSchema').classList.toggle('on', v === 'schema'); $('#tList').classList.toggle('on', v === 'list'); $('#tVert').classList.toggle('on', v === 'plan'); $('#tPrint').classList.toggle('on', v === 'print');
   $('#pv').style.display = 'none';
   ['#pal', '#stage', '#props', '#toolbar'].forEach(s => $(s).style.display = canvasView && !asst ? '' : 'none');
   $('#listView').style.display = v === 'list' ? 'block' : 'none';
-  $('#vertView').style.display = asst && v === 'plan' ? 'block' : 'none';
-  $('#saView').style.display = asst && v === 'schema' ? 'block' : 'none';
+  $('#vertView').style.display = asst ? 'block' : 'none';
+  $('#saView').style.display = 'none';
   $('#bSA').style.display = v === 'schema' ? '' : 'none';
   $('#bAsst').style.display = v === 'plan' ? '' : 'none';
   $('#planSw').style.display = v === 'plan' && (doc.items3.length || doc.items4.length) ? '' : 'none';
   $('#planSw').querySelectorAll('[data-pk2]').forEach(b => { b.classList.toggle('on', b.dataset.pk2 === planKey); b.style.display = (doc[b.dataset.pk2] || []).length ? '' : 'none'; });
   if (!canvasView || asst) { disarm(); finishPipe(); }
-  if (v === 'list') renderList(); else if (v === 'print') openPreview(); else if (asst) (v === 'plan' ? renderVert() : renderSA()); else renderAll();
+  if (v === 'list') renderList(); else if (v === 'print') openPreview(); else if (asst) renderVert(); else renderAll();
   $('#tList').textContent = 'Materialliste (' + allRows().length + ')';
 }
 $('#tPrint').addEventListener('click', () => showView('print'));
-$('#tSchema').addEventListener('click', () => { saOpen = false; showView('schema'); }); $('#tVert').addEventListener('click', () => showView('plan')); $('#tList').addEventListener('click', () => showView('list'));
+$('#tSchema').addEventListener('click', () => { vertOpen = false; showView('schema'); }); $('#tVert').addEventListener('click', () => { vertOpen = false; showView('plan'); }); $('#tList').addEventListener('click', () => showView('list'));
 $('#bAsst').addEventListener('click', () => { vertOpen = true; showView('plan'); });
-$('#bSA').addEventListener('click', () => { saOpen = true; showView('schema'); });
+$('#bSA').addEventListener('click', () => { vertOpen = true; showView('schema'); });
 $('#planSw').querySelectorAll('[data-pk2]').forEach(b => b.addEventListener('click', () => { planKey = b.dataset.pk2; vertOpen = false; showView('plan'); }));
 
 // ------------------------------------------------------------------ Tastatur
@@ -2511,7 +2545,7 @@ addEventListener('keydown', e => {
   if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
   if (ctrl && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && k === 'y') { e.preventDefault(); redo(); return; }
-  if ((view !== 'schema' || saOpen) && !(view === 'plan' && !vertOpen)) return;
+  if (vertOpen || (view !== 'schema' && view !== 'plan')) return;
   if (ctrl && k === 'a') { e.preventDefault(); sel = new Set(IT().map(i => i.id)); renderAll(); return; }
   if (ctrl && k === 'c') { copySel(); return; }
   if (ctrl && k === 'v') { e.preventDefault(); pasteClip(); return; }
@@ -2531,7 +2565,7 @@ addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.clas
 // ------------------------------------------------------------------ Allgemein
 function toast(msg, kind = '') { const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; $('#toasts').appendChild(d); setTimeout(() => d.remove(), kind === 'err' ? 7000 : 3000); }
 function updStatus() { $('#sScale').textContent = 'Maßstab: 1 Raster = ' + fmt(doc.settings.scale, 2) + ' m'; }
-function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'print') openPreview(); if (view === 'plan' && vertOpen) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; abgleichDot(); }
+function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'print') openPreview(); if (vertOpen && (view === 'plan' || view === 'schema')) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; abgleichDot(); }
 addEventListener('resize', () => render());
 
 // Auto-Update (wie DiCo Manager und Jahresbilanz)

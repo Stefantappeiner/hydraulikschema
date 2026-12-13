@@ -38,3 +38,4 @@ V Auswahl · L Leitung · T Text · R drehen · M spiegeln · Entf löschen · S
 - Speichern, Öffnen und Exportieren starten immer auf dem Desktop
 - Heizen und Kühlen: Leitungsarten Heiz-/Kühlwasser, Kühlwasser und Kondensat; Symbolgruppe Kühlen (Kältemaschine, Heiz-/Kühl- und Kältepuffer, Umschaltventil, Gebläsekonvektor, Kühlregister, Kühldecke, Taupunktwächter, Raumfühler, Siphon, Kondensatpumpe); Schema-Assistent mit 2-Leiter, 4-Leiter und Systemtrennung; Kältedämmung in der Materialliste
 - Abgleich Schema ↔ Verteilungsplan (Heizkreise vergleichen und übernehmen); mehrere Heizkörper / Gebläsekonvektoren platzsparend als ein Symbol mit Anzahl
+- Anlagen-Assistent: Schema-Assistent und Stockwerks-Assistent zusammengelegt – eine Eingabe für Schema und alle Verteilungspläne, Vorlagen speichern die ganze Anlage
