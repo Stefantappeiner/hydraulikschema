@@ -271,6 +271,17 @@ function vertGeo(c, fbh) {
 const KHV = (x, y) => `<path class="f" d="M${x - 10} ${y - 10}H${x + 10}L${x - 10} ${y + 10}H${x + 10}Z"/><circle class="k" cx="${x}" cy="${y}" r="3"/>`;
 const HKG_BOX = '<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#f7f8fa" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100"/>' + KHV(-20, -70) + KHV(20, -70);
 const SPEICHER_UI = {kind:'sp'};
+// Kessel-Rücklaufanhebung als Pumpengruppe: unten Kessel, oben Puffer/Anlage
+function rlaGeo(c) {
+  const thermo = c.ventil !== 'motor', pv = c.pumpe === 'VL', px = pv ? -20 : 20, dn = !pv;
+  return {w:80, h:200, ports:[[-20,100,'kV'],[20,100,'kR'],[-20,-100,'aV'],[20,-100,'aR']],
+    d:'<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#fff4f0" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100"/>' + KHV(-20, -70) + KHV(20, -70)
+      + `<circle class="f" cx="${px}" cy="-20" r="14"/><path class="k" d="${dn ? `M${px - 8}-28L${px}-8 ${px + 8}-28Z` : `M${px - 8}-12L${px}-32 ${px + 8}-12Z`}"/>`
+      + (dn ? `<path class="k" d="M${px - 9} 8H${px + 9}L${px} 22Z"/><path d="M${px - 9} 24H${px + 9}"/>` : `<path class="k" d="M${px - 9} 22H${px + 9}L${px} 8Z"/><path d="M${px - 9} 6H${px + 9}"/>`)
+      + '<path d="M-20 50H4"/><circle class="k" cx="-20" cy="50" r="3"/><path class="f" d="M10 40H30L10 60H30Z"/><path class="f" d="M20 50L4 41V59Z"/>'
+      + (thermo ? '<path d="M30 50h4"/><circle class="f" cx="40" cy="50" r="7"/><text x="40" y="54" font-size="9">T</text>' : '<path d="M30 50h4"/><rect class="f" x="34" y="43" width="13" height="14"/><text x="40.5" y="54" font-size="9">M</text>')
+      + '<text x="-20" y="-106" font-size="8">VL</text><text x="20" y="-106" font-size="8">RL</text><text x="0" y="114" font-size="8">Kessel</text>'};
+}
 // Kessel / Therme / Wärmepumpe mit wählbaren Anschlüssen
 function erzGeo(c, kind) {
   const hh = 50, ports = []; let st = '', lab = '';
@@ -347,6 +358,10 @@ const SYM = {
   hkgm:{n:'Heizkreisgruppe gemischt', g:'vt', w:80, h:200, pre:'HKR', ports:[[-20,100],[20,100],[-20,-100],[20,-100]],
     d:HKG_BOX + '<circle class="f" cx="-20" cy="-10" r="14"/><path class="k" d="M-28-2L-20-22-12-2Z"/><path class="k" d="M-29-30H-11L-20-44Z"/><path d="M-29-46H-11"/><path d="M-4 50H20"/><path class="f" d="M-30 40H-10L-30 60H-10Z"/><path class="f" d="M-20 50L-4 41V59Z"/><circle class="k" cx="20" cy="50" r="3"/><path d="M-30 50h-4"/><circle class="f" cx="-40" cy="50" r="7"/><text x="-40" y="54" font-size="9">M</text>',
     parts:() => [['Hocheffizienzpumpe', 1, 1], ['3-Wege-Mischventil', 1, 1], ['Stellmotor für Mischventil', 1, 0], ['Kugelhahn mit Thermometer', 2, 1], ['Rückschlagventil', 1, 1], ['Wärmedämmschale Heizkreisgruppe', 1, 0]]},
+  rla:{n:'Rücklaufanhebung (Kesselkreisgruppe)', g:'vt', pre:'RLA', ui:{kind:'rla'}, dyn:rlaGeo, cfg0:{ventil:'thermo', temp:60, pumpe:'RL'},
+    suffix:c => c.ventil === 'motor' ? ', mit Mischer und Stellmotor' : `, thermisch ${c.temp} °C`,
+    parts:c => [['Hocheffizienzpumpe', 1, 1], ...(c.ventil === 'motor' ? [['3-Wege-Mischventil', 1, 1], ['Stellmotor für Mischventil', 1, 0]] : [['Thermisches Rücklaufanhebeventil ' + c.temp + ' °C', 1, 1]]),
+      ['Kugelhahn mit Thermometer', 2, 1], ['Rückschlagventil', 1, 1], ['Wärmedämmschale Pumpengruppe', 1, 0]]},
   fbhv:{n:'FBH-Verteiler', g:'vt', pre:'FBV', ui:{kind:'n', lbl:'Heizkreise (Abgänge)', min:2, max:16, stell:true, schrank:true}, dyn:c => vertGeo(c, true), cfg0:{n:6, stell:true, schrank:false},
     suffix:c => ` ${c.n} Kreise${c.stell ? ', mit Stellantrieben' : ''}${c.schrank ? ', mit Verteilerschrank' : ''}`,
     parts:c => [['FBH-Vorlaufbalken mit Durchflussmessern, ' + c.n + ' Abgänge', 1, 0], ['FBH-Rücklaufbalken mit Ventileinsätzen, ' + c.n + ' Abgänge', 1, 0], ...(c.stell ? [['Stellantrieb', c.n, 0]] : []),
@@ -909,7 +924,7 @@ function renderProps() {
     setCfg(c, {[side]:arr.sort((x, y) => x - y)});
   }));
   P.querySelectorAll('[data-cfg]').forEach(f => f.addEventListener('change', () => {
-    const c = items[0], k = f.dataset.cfg, v = f.type === 'checkbox' ? f.checked : /^(n|w|h|p)$/.test(k) ? Number(f.value) : f.value;
+    const c = items[0], k = f.dataset.cfg, v = f.type === 'checkbox' ? f.checked : /^(n|w|h|p|temp)$/.test(k) ? Number(f.value) : f.value;
     setCfg(c, {[k]:v});
   }));
   P.querySelectorAll('[data-coil]').forEach(f => f.addEventListener('change', () => {
@@ -952,6 +967,12 @@ function cfgHtml(c) {
     const ck = (k, t) => `<label class="chk"><input type="checkbox" data-cfg="${k}"${cfg[k] ? ' checked' : ''}>${t}</label>`;
     h += `<div class="sec">${c.s !== 'wp' ? `<label class="fld">Bauform<select data-cfg="form"><option value="stand">Standkessel</option><option value="wand"${cfg.form === 'wand' ? ' selected' : ''}>Wandtherme (Wandgerät)</option></select></label>` : ''}
       <h3>Anschlüsse</h3>${ck('hz', 'Heizung Vorlauf / Rücklauf (oben)')}${ck('hz2', '2. Heizkreis Vorlauf / Rücklauf (links)')}${ck('ww', 'Speicherladung Warmwasser (rechts)')}${ck('kombi', 'Kombi: Kaltwasser / Warmwasser direkt (unten)')}</div>`;
+  }
+  if (S.ui?.kind === 'rla') {
+    h += `<div class="sec"><label class="fld">Anhebeventil<select data-cfg="ventil"><option value="thermo">Thermisch (fester Wert)</option><option value="motor"${cfg.ventil === 'motor' ? ' selected' : ''}>3-Wege-Mischer mit Stellmotor</option></select></label>
+      ${cfg.ventil !== 'motor' ? `<label class="fld">Anhebetemperatur<select data-cfg="temp">${[45, 50, 55, 60, 65, 70].map(t => `<option value="${t}"${t === Number(cfg.temp) ? ' selected' : ''}>${t} °C</option>`).join('')}</select></label>` : ''}
+      <label class="fld">Pumpe sitzt im<select data-cfg="pumpe"><option value="RL">Kesselrücklauf</option><option value="VL"${cfg.pumpe === 'VL' ? ' selected' : ''}>Kesselvorlauf</option></select></label>
+      <div class="note" style="padding:6px 10px">Unten an den Kessel anschließen, oben an Puffer bzw. Anlage.</div></div>`;
   }
   if (S.ui?.kind === 'n') {
     h += `<div class="sec"><label class="fld">${S.ui.lbl}<select data-cfg="n">${Array.from({length:S.ui.max - S.ui.min + 1}, (_, k) => k + S.ui.min).map(v => `<option${v === cfg.n ? ' selected' : ''}>${v}</option>`).join('')}</select></label>

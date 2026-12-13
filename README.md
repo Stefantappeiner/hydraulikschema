@@ -14,7 +14,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Zweites Planblatt „Verteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler und Räume je Geschoss
 - Hilfslinien (z. B. Geschossdecken), zählen nicht in der Materialliste
 - Gleiche Bauteile auf Schema und Verteilungsplan werden in der Materialliste nur einmal gezählt (einstellbar)
-- Solarpumpengruppe (Solarstation) als Baugruppe
+- Solarpumpengruppe (Solarstation) und Kessel-Rücklaufanhebung (thermisch oder mit Mischer) als Baugruppen
 - Baugruppen in der Materialliste als 1 Position, in Einzelteile aufgelöst oder je Baugruppe wählbar
 
 ## Tastenkürzel
