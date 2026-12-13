@@ -291,6 +291,30 @@ function vertGeo(c, fbh) {
 const KHV = (x, y) => `<path class="f" d="M${x - 10} ${y - 10}H${x + 10}L${x - 10} ${y + 10}H${x + 10}Z"/><circle class="k" cx="${x}" cy="${y}" r="3"/>`;
 const HKG_BOX = '<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#f7f8fa" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100"/>' + KHV(-20, -70) + KHV(20, -70);
 const SPEICHER_UI = {kind:'sp'};
+// Warmwasserbereiter: Anschlüsse unten (KW, WW, bei Gas zusätzlich Gas)
+const WWB_TYP = {de:'Elektro-Durchlauferhitzer', gd:'Gas-Durchlauferhitzer', boiler:'Elektro-Warmwasserspeicher (Boiler)', wwp:'Warmwasser-Wärmepumpe'};
+function wwbGeo(c) {
+  const t = c.typ || 'de', tx = (x, y, s, col) => `<text x="${x}" y="${y}" font-size="8" style="fill:${col}">${s}</text>`;
+  const bolt = (x, y) => `<path class="k" d="M${x + 2} ${y - 9}L${x - 5} ${y + 1}H${x}L${x - 2} ${y + 9}L${x + 5} ${y - 1}H${x}Z"/>`;
+  let d, hh;
+  if (t === 'boiler') { hh = 50; d = '<rect class="f" x="-30" y="-50" width="60" height="100" rx="14"/><path class="d" d="M-14 30h4l3-6 6 12 6-12 6 12 3-6h4"/>' + bolt(18, -30) + '<path d="M-20 50v10M20 50v10"/>'; }
+  else if (t === 'wwp') { hh = 50; d = '<rect class="f" x="-40" y="-50" width="80" height="100" rx="6"/><circle class="f" cy="-28" r="14"/><path class="d" d="M0-28l9-7M0-28l-9 7M0-28l7 9M0-28l-7-9"/><rect class="f" x="-26" y="-2" width="52" height="40" rx="8"/><text y="23" font-size="11">WP</text><path d="M-20 50v10M20 50v10"/>'; }
+  else { hh = 40; d = '<rect class="f" x="-40" y="-40" width="80" height="80" rx="4"/><path class="d" d="M-24-8h48M-24 8h48"/>' + (t === 'gd' ? '<path d="M-4-14c-8-6 0-16 2-20 6 5 9 13 5 20z"/><path d="M0 40v20"/>' : bolt(24, -24) + '<text y="-16" font-size="11">DE</text>') + '<path d="M-20 40v20M20 40v20"/>'; }
+  const ports = [[-20, 60, 'KW'], [20, 60, 'WW'], ...(t === 'gd' ? [[0, 60, 'G']] : [])];
+  return {w:80, h:hh * 2, ports, d:d + tx(-28, 58, 'KW', '#2e8b3a') + tx(28, 58, 'WW', '#e0611f') + (t === 'gd' ? tx(9, 72, 'Gas', '#b08900') : '')};
+}
+// Mischbatterie mit WW- und KW-Anschluss (unten)
+const ARM_TYP = {wt:'Waschtisch', sp:'Spüle', du:'Dusche', wa:'Badewanne'};
+function armGeo(c) {
+  const t = c.typ || 'wt';
+  let top = '';
+  if (t === 'du') top = '<path d="M0-8V-40H14"/><path class="f" d="M8-40h14l-3 8h-8z"/><path class="d" d="M12-28l-2 5M15-28v5M18-28l2 5"/>';
+  else if (t === 'wa') top = '<path d="M10-2H26V2"/><path class="d" d="M14 6v8h28V6" style="stroke-dasharray:3 2"/>';
+  else top = '<path d="M10-2H24V6"/>' + (t === 'sp' ? '<path d="M10-2C10-20 26-20 26-6" style="fill:none"/>' : '');
+  return {w:56, h:56, ports:[[-20, 20, 'WW'], [20, 20, 'KW']],
+    d:'<path d="M-20 20V10H-8M20 20V10H8"/><rect class="f" x="-10" y="-8" width="20" height="18" rx="4"/>' + (c.thermo ? '<text y="5" font-size="9">T</text>' : '<path d="M0-8L12-18"/>') + top
+      + '<text x="-27" y="18" font-size="7" style="fill:#e0611f">WW</text><text x="27" y="18" font-size="7" style="fill:#2e8b3a">KW</text>'};
+}
 // Warmwassermischer (Verbrühschutz): links Warmwasser, unten Kaltwasser, rechts Mischwasser
 function wwmGeo(c) {
   const el = c.art === 'elektro';
@@ -354,6 +378,8 @@ const SYM = {
   wws:{n:'Warmwasserspeicher', g:'erz', pre:'WS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[2,5], R:[0,3,6], T:[], B:[], coils:[{side:'L', a:2, b:5}]}},
   hyg:{n:'Hygienespeicher (Trinkwasserwendel)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:200, r:18, L:[0,4,8], R:[0,8], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}},
   kombi:{n:'Kombispeicher (Solar + Trinkwasser)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:120, h:240, r:18, L:[0,3,6,7,10], R:[0,10], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, {side:'L', a:7, b:10, typ:'hz'}]}},
+  wwb:{n:'Warmwasserbereiter', g:'erz', pre:'WB', ui:{kind:'wwb'}, dyn:wwbGeo, cfg0:{typ:'de', info:''},
+    suffix:c => ' – ' + WWB_TYP[c.typ || 'de'] + (c.info ? ', ' + c.info : '')},
   hp:{n:'Elektro-Heizpatrone', g:'erz', w:80, h:24, pre:'EH', ports:[[-20,0]],
     d:'<rect class="f" x="-40" y="-11" width="20" height="22" rx="2"/><text y="4" x="-30" font-size="11">E</text><path class="d" d="M-20 0h8l4-6 6 12 6-12 6 12 6-12 6 12 6-12 4 6h6"/>'},
   wt:{n:'Plattenwärmetauscher', g:'erz', w:40, h:80, pre:'WT', ports:[[-40,-20],[-40,20],[40,-20],[40,20]],
@@ -420,6 +446,8 @@ const SYM = {
       ['Kugelhahn', 2, 1], ['Anschlussverschraubung', 2 * c.n, 0], ['Füll- und Entleerhahn', 2, 0], ['Entlüfter', 2, 0], ...(c.schrank ? [['Verteilerschrank', 1, 0]] : [])]},
   vert:{n:'Verteilerrohr (einfach)', g:'vt', w:160, h:20, pre:'V', ports:[[-100,0],[-60,20],[-20,20],[20,20],[60,20]],
     d:'<rect class="f" x="-80" y="-7" width="160" height="14" rx="3"/><path d="M-100 0h20M-60 7v13M-20 7v13M20 7v13M60 7v13"/>'},
+  armat:{n:'Mischbatterie', g:'ver', pre:'', ui:{kind:'armat'}, dyn:armGeo, cfg0:{typ:'wt', thermo:false},
+    suffix:c => ' ' + ARM_TYP[c.typ || 'wt'] + (c.thermo ? ' (Thermostat)' : '')},
   zapf:{n:'Zapfstelle', g:'ver', w:40, h:40, pre:'', ports:[[0,20]],
     d:'<path d="M0 20V-4h14v8"/><path class="d" d="M-8-12h16M0-12v8"/>'},
   thermo:{n:'Thermometer', g:'mess', w:30, h:40, pre:'', ports:[[0,20]],
@@ -1094,6 +1122,16 @@ function cfgHtml(c) {
     h += `<div class="sec"><label class="fld">Ansteuerung<select data-cfg="art"><option value="mech">mechanisch (thermostatisch)</option><option value="elektro"${cfg.art === 'elektro' ? ' selected' : ''}>elektromotorisch (Stellmotor)</option></select></label>
       ${cfg.art !== 'elektro' ? `<label class="fld">Mischwassertemperatur<select data-cfg="temp">${[35, 40, 45, 50, 55, 60, 65].map(t => `<option value="${t}"${t === Number(cfg.temp) ? ' selected' : ''}>${t} °C</option>`).join('')}</select></label>` : ''}
       <div class="note" style="padding:6px 10px">Links Warmwasser, unten Kaltwasser, rechts Mischwasser. Lässt sich direkt in eine Warmwasserleitung einsetzen.</div></div>`;
+  }
+  if (S.ui?.kind === 'wwb') {
+    h += `<div class="sec"><label class="fld">Bauart<select data-cfg="typ">${Object.entries(WWB_TYP).map(([k, t]) => `<option value="${k}"${cfg.typ === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="fld">Leistung / Inhalt (für Liste)<input data-cfg="info" value="${esc(cfg.info || '')}" placeholder="z. B. 21 kW oder 80 l"></label>
+      <div class="note" style="padding:6px 10px">Anschlüsse unten: Kaltwasser links, Warmwasser rechts${cfg.typ === 'gd' ? ', Gas in der Mitte' : ''}.</div></div>`;
+  }
+  if (S.ui?.kind === 'armat') {
+    h += `<div class="sec"><label class="fld">Einsatz<select data-cfg="typ">${Object.entries(ARM_TYP).map(([k, t]) => `<option value="${k}"${cfg.typ === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" data-cfg="thermo"${cfg.thermo ? ' checked' : ''}>Thermostatarmatur</label>
+      <div class="note" style="padding:6px 10px">Anschlüsse unten: Warmwasser links, Kaltwasser rechts.</div></div>`;
   }
   if (S.ui?.kind === 'rla') {
     h += `<div class="sec"><label class="fld">Anhebeventil<select data-cfg="ventil"><option value="thermo">Thermisch (fester Wert)</option><option value="motor"${cfg.ventil === 'motor' ? ' selected' : ''}>3-Wege-Mischer mit Stellmotor</option></select></label>

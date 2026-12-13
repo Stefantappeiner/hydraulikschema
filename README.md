@@ -9,6 +9,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Einrasten: Bauteil über eine Leitung ziehen = wird eingesetzt und verbunden; Anschluss an Anschluss; Alt = frei setzen
 - Solarkollektor als Flach- oder Röhrenkollektor mit Anzahl und Fläche
 - Warmwassermischer thermostatisch (mechanisch) oder elektromotorisch
+- Warmwasserbereiter (Elektro-/Gas-Durchlauferhitzer, Boiler, WW-Wärmepumpe) und Mischbatterien mit WW/KW
 - Projekte als `.hydraulik`-Datei speichern und öffnen
 - Speicher und Weiche: Größe, Anschlüsse links/rechts/oben/unten einzeln an/aus, bis zu 2 Wärmetauscher-Wendeln; Elektro-Heizpatrone
 - Heizungsverteilung: Verteilerbalken, Heizkreisgruppen ungemischt/gemischt, FBH-Verteiler, Heizkörperverteiler
