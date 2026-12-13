@@ -5,7 +5,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Symbole anklicken und auf die Fläche setzen, Leitungen rechtwinklig zeichnen (Vorlauf, Rücklauf, Kaltwasser, Warmwasser, Zirkulation, Gas)
 - Leitungen hängen an den Anschlüssen und wandern beim Verschieben mit
 - Materialliste: Bauteile werden gezählt, Rohrlängen nach Maßstab summiert, Bögen und T-Stücke automatisch, eigene Positionen
-- Export CSV (Excel), eigener Reiter Druckvorschau: je Blatt eigenes Papier (A-, B-, C-Reihe) und Ausrichtung, Druck im Maßstab mit Maßstabsleiste, Verteilungsplan automatisch optimal, schwarz-weiß, Schriftfeld mit Firmenlogo
+- Export CSV (Excel), eigener Reiter Druckvorschau: je Blatt eigenes Papier (A-, B-, C-Reihe) und Ausrichtung, Druck im Maßstab (automatisch größtmöglicher Maßstab oder eigener) mit Maßstabsleiste, Verteilungsplan automatisch optimal, schwarz-weiß, Schriftfeld mit Firmenlogo
 - Einrasten: Bauteil über eine Leitung ziehen = wird eingesetzt und verbunden; Anschluss an Anschluss; Alt = frei setzen
 - Solarkollektor als Flach- oder Röhrenkollektor mit Anzahl und Fläche
 - Warmwassermischer thermostatisch (mechanisch) oder elektromotorisch
@@ -16,7 +16,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Heizungsverteilung: Verteilerbalken, Heizkreisgruppen ungemischt/gemischt, FBH-Verteiler, Heizkörperverteiler
 - Standkessel, Wandtherme, Wärmepumpe mit wählbaren Anschlüssen (Heizung, 2. Heizkreis, Speicherladung, Kombi KW/WW)
 - Wendeln als Heizwendel oder Trinkwasserwendel; Hygienespeicher und Kombispeicher als Vorlage
-- Zweites Planblatt „Verteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler und Räume je Geschoss
+- Planblätter „Verteilungsplan Heizung“ und „Wasserverteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler, Räume, Kalorienzähler; Hausanschluss, Steigleitungen KW/WW/Zirkulation, Wasserzähler je Einheit
 - Hilfslinien (z. B. Geschossdecken), zählen nicht in der Materialliste
 - Gleiche Bauteile auf Schema und Verteilungsplan werden in der Materialliste nur einmal gezählt (einstellbar)
 - Solarpumpengruppe (Solarstation) und Kessel-Rücklaufanhebung (thermisch oder mit Mischer) als Baugruppen
