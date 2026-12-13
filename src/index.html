@@ -64,8 +64,18 @@ header{background:#fff;border-bottom:1px solid var(--line);padding:8px 14px;disp
 .chk input{width:17px;height:17px;margin:0}
 .note{padding:10px 12px;background:#f4f6fa;border-radius:8px;font-size:12px;line-height:1.5;color:var(--mut)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px}
+.sec{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.sec h3{margin:0;font-size:13px}
+.slots{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.slots .sl{font-size:12px;color:var(--mut);width:100%}
+.slot{width:26px;height:26px;border:1px solid var(--line);border-radius:5px;background:#fff;font-size:11px;padding:0}
+.slot.on{background:var(--blue);border-color:var(--blue);color:#fff}
 /* Materialliste */
-#listView{display:none;flex:1;overflow:auto;background:var(--bg)}
+#listView,#vertView{display:none;flex:1;overflow:auto;background:var(--bg)}
+.prev{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+.prev svg{width:100%;height:auto;max-height:520px;display:block}
+.t select{height:30px;border:1px solid var(--line);border-radius:6px;padding:0 4px;background:#fff;font-size:13px;width:100%}
 .lwrap{max-width:1200px;margin:0 auto;padding:22px 20px 60px;display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
 .lmain{flex:999 1 640px;min-width:0}
 .lside{flex:1 1 270px;display:flex;flex-direction:column;gap:14px}
@@ -133,6 +143,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     </div>
     <nav class="tabs" aria-label="Ansicht">
       <button type="button" id="tSchema" class="on">Schema</button>
+      <button type="button" id="tVert">Verteilung</button>
       <button type="button" id="tList">Materialliste</button>
     </nav>
     <div class="grp">
@@ -169,6 +180,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     </div>
     <aside id="props" aria-label="Eigenschaften"></aside>
     <div id="listView"></div>
+    <div id="vertView"></div>
   </div>
 </div>
 <div class="modal" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgH"><div class="box"><h3 id="dlgH">Änderungen speichern?</h3><p id="dlgP">Das Schema wurde geändert und noch nicht gespeichert.</p><div class="acts"><button class="btn" id="dlgC" type="button">Abbrechen</button><button class="btn" id="dlgN" type="button">Nicht speichern</button><button class="btn pri" id="dlgS" type="button">Speichern</button></div></div></div>
@@ -208,7 +220,50 @@ const DIMS = ['16 × 2','20 × 2','26 × 3','32 × 3','40 × 3,5','50 × 4','63 
 // ------------------------------------------------------------------ Symbole (lokale Koordinaten, Mitte = 0/0, Anschlüsse im 20er-Raster)
 // Klassen: f = weiß gefüllt, k = schwarz gefüllt, d = dünne Linie
 const BT = 'M-18-10L18 10V-10L-18 10Z';               // Ventilkörper (Schmetterling)
-const GROUPS = {erz:'Erzeuger & Speicher', arm:'Pumpen & Armaturen', ver:'Verbraucher', mess:'Messen', son:'Sonstiges'};
+const GROUPS = {erz:'Erzeuger & Speicher', arm:'Pumpen & Armaturen', vt:'Heizungsverteilung', ver:'Verbraucher', mess:'Messen', son:'Sonstiges'};
+// Speicher / Weiche mit frei schaltbaren Anschlüssen (Steckplätze im 20er-Raster)
+function speicherGeo(c) {
+  const w = c.w, h = c.h, hw = w / 2, hh = h / 2, ns = h / 20 - 1, nt = w / 20 - 1, ports = [];
+  const sy = k => -hh + 20 + 20 * k, sx = k => -hw + 20 + 20 * k;
+  let st = '', coil = '';
+  for (const k of c.L || []) if (k < ns) { ports.push([-hw - 20, sy(k), 'L' + k]); st += `M${-hw - 20} ${sy(k)}h20`; }
+  for (const k of c.R || []) if (k < ns) { ports.push([hw + 20, sy(k), 'R' + k]); st += `M${hw} ${sy(k)}h20`; }
+  for (const k of c.T || []) if (k < nt) { ports.push([sx(k), -hh - 20, 'T' + k]); st += `M${sx(k)} ${-hh - 20}v20`; }
+  for (const k of c.B || []) if (k < nt) { ports.push([sx(k), hh + 20, 'B' + k]); st += `M${sx(k)} ${hh}v20`; }
+  for (const cl of c.coils || []) {
+    const a = Math.min(cl.a, cl.b), b = Math.max(cl.a, cl.b); if (b >= ns || a === b) continue;
+    const x0 = cl.side === 'R' ? hw : -hw, dir = cl.side === 'R' ? -1 : 1, amp = Math.min(w - 14, 50), ya = sy(a), yb = sy(b);
+    const pts = [[x0, ya], [x0 + dir * 12, ya]]; let t = 0;
+    for (let y = ya + 8; y < yb - 4; y += 8) pts.push([t++ % 2 ? x0 + dir * 12 : x0 + dir * amp, y]);
+    pts.push([x0 + dir * 12, yb], [x0, yb]);
+    coil += `<path class="d" d="M${pts.map(q => q.join(' ')).join('L')}"/>`;
+  }
+  return {w, h, ports, d:`<rect class="f" x="${-hw}" y="${-hh}" width="${w}" height="${h}" rx="${Math.min(c.r ?? 18, hw)}"/>` + (st ? `<path d="${st}"/>` : '') + coil};
+}
+// Verteilerbalken (Heizkreisverteiler) für n Heizkreisgruppen
+function balkenGeo(c) {
+  const n = c.n, P = c.p || 120, W = n * P, hw = W / 2, ports = [];
+  let st = '', dots = '';
+  for (let i = 0; i < n; i++) { const x = -(n - 1) * P / 2 + P * i;
+    ports.push([x - 20, -60, 'V' + i], [x + 20, -60, 'R' + i]); st += `M${x - 20} -60V-40M${x + 20} -60V0`; dots += `<circle class="k" cx="${x + 20}" cy="0" r="2.5"/>`; }
+  if (c.inlet !== 'R') { ports.push([-hw - 20, -20, 'iV'], [-hw - 20, 20, 'iR']); st += `M${-hw - 20} -20h20M${-hw - 20} 20h20`; }
+  if (c.inlet !== 'L') { ports.push([hw + 20, -20, 'oV'], [hw + 20, 20, 'oR']); st += `M${hw} -20h20M${hw} 20h20`; }
+  return {w:W + 40, h:120, ports, d:`<rect class="f" x="${-hw}" y="-40" width="${W}" height="80" rx="4"/><path class="d" d="M${-hw} 0H${hw}"/><path d="${st}"/>${dots}<text x="${-hw + 16}" y="-16" font-size="11">VL</text><text x="${-hw + 16}" y="24" font-size="11">RL</text>`};
+}
+// FBH-Verteiler / Heizkörperverteiler mit n Abgängen (Abgänge unten, Zulauf links)
+function vertGeo(c, fbh) {
+  const n = c.n, W = n * 40 + 40, hw = W / 2, ports = [[-hw - 40, -40, 'iV'], [-hw - 40, 0, 'iR']];
+  let vl = '', rl = '', extra = '';
+  for (let i = 0; i < n; i++) { const xa = -hw + 20 + 40 * i, xb = xa + 20;
+    ports.push([xa, 40, 'a' + i], [xb, 40, 'b' + i]); vl += `M${xa} -34V40`; rl += `M${xb} 6V40`;
+    if (fbh) extra += `<path d="M${xa} -46v-8"/><circle class="f" cx="${xa}" cy="-59" r="5"/>`;
+    if (fbh && c.stell) extra += `<rect class="f" x="${xb - 5}" y="-17" width="10" height="11"/>`; }
+  const kh = y => `<path class="f" d="M${-hw - 28} ${y - 6}L${-hw - 12} ${y + 6}V${y - 6}L${-hw - 28} ${y + 6}Z"/>`;
+  return {w:W + 80, h:120, ports, d:`<path d="M${-hw - 40} -40H${-hw}M${-hw - 40} 0H${-hw}"/>${kh(-40)}${kh(0)}<rect class="f" x="${-hw}" y="-46" width="${W}" height="12" rx="3"/><path d="${vl}"/><rect class="f" x="${-hw}" y="-6" width="${W}" height="12" rx="3"/><path d="${rl}"/>${extra}<text x="${hw + 12}" y="-36" font-size="10">VL</text><text x="${hw + 12}" y="4" font-size="10">RL</text>`};
+}
+const KHV = (x, y) => `<path class="f" d="M${x - 10} ${y - 10}H${x + 10}L${x - 10} ${y + 10}H${x + 10}Z"/><circle class="k" cx="${x}" cy="${y}" r="3"/>`;
+const HKG_BOX = '<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#f7f8fa" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100"/>' + KHV(-20, -70) + KHV(20, -70);
+const SPEICHER_UI = {kind:'sp'};
 const SYM = {
   kessel:{n:'Kessel', g:'erz', w:80, h:100, pre:'K', ports:[[-20,-60],[20,-60]],
     d:'<rect class="f" x="-40" y="-50" width="80" height="100" rx="4"/><path d="M-20-60v10M20-60v10"/><path d="M-6 30c-16-12 0-30 4-42 12 12 18 28 10 42z"/>'},
@@ -216,14 +271,13 @@ const SYM = {
     d:'<rect class="f" x="-40" y="-50" width="80" height="100" rx="4"/><path d="M-20-60v10M20-60v10"/><circle class="f" cx="0" cy="6" r="18"/><path d="M-12-6L14 6-12 18"/>'},
   solar:{n:'Solarkollektor', g:'erz', w:120, h:60, pre:'SK', ports:[[-40,40],[40,40]],
     d:'<rect class="f" x="-60" y="-30" width="120" height="60"/><path class="d" d="M-50 30L-20-30M-20 30L10-30M10 30L40-30M40 30L60-10"/><path d="M-40 30v10M40 30v10"/>'},
-  puffer:{n:'Pufferspeicher', g:'erz', w:80, h:160, pre:'PS', ports:[[-60,-60],[-60,0],[-60,60],[60,-60],[60,0],[60,60]],
-    d:'<rect class="f" x="-40" y="-80" width="80" height="160" rx="18"/><path d="M-60-60h20M-60 0h20M-60 60h20M40-60h20M40 0h20M40 60h20"/>'},
-  wws:{n:'Warmwasserspeicher', g:'erz', w:80, h:160, pre:'WS', ports:[[-60,-20],[-60,40],[60,-60],[60,0],[60,60]],
-    d:'<rect class="f" x="-40" y="-80" width="80" height="160" rx="18"/><path class="d" d="M-60-20H-20L10-10-20 0 10 10-20 20 10 30-20 40H-60"/><path d="M40-60h20M40 0h20M40 60h20"/>'},
+  puffer:{n:'Pufferspeicher', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[0,3,6], R:[0,3,6], T:[], B:[], coils:[]}},
+  wws:{n:'Warmwasserspeicher', g:'erz', pre:'WS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[2,5], R:[0,3,6], T:[], B:[], coils:[{side:'L', a:2, b:5}]}},
+  hp:{n:'Elektro-Heizpatrone', g:'erz', w:80, h:24, pre:'EH', ports:[[-20,0]],
+    d:'<rect class="f" x="-40" y="-11" width="20" height="22" rx="2"/><text y="4" x="-30" font-size="11">E</text><path class="d" d="M-20 0h8l4-6 6 12 6-12 6 12 6-12 6 12 6-12 4 6h6"/>'},
   wt:{n:'Plattenwärmetauscher', g:'erz', w:40, h:80, pre:'WT', ports:[[-40,-20],[-40,20],[40,-20],[40,20]],
     d:'<rect class="f" x="-20" y="-40" width="40" height="80"/><path class="d" d="M-20-40L20 40"/><path d="M-40-20h20M-40 20h20M20-20h20M20 20h20"/>'},
-  weiche:{n:'Hydraulische Weiche', g:'erz', w:40, h:160, pre:'HW', ports:[[-40,-60],[-40,60],[40,-60],[40,60]],
-    d:'<rect class="f" x="-20" y="-80" width="40" height="160" rx="6"/><path d="M-40-60h20M-40 60h20M20-60h20M20 60h20"/>'},
+  weiche:{n:'Hydraulische Weiche', g:'erz', pre:'HW', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:40, h:160, r:6, L:[0,6], R:[0,6], T:[], B:[], coils:[]}},
   pumpe:{n:'Pumpe', g:'arm', w:40, h:40, pre:'P', ports:[[-20,0],[20,0]],
     d:'<circle class="f" r="18"/><path class="k" d="M-9-11L18 0-9 11Z"/>'},
   kh:{n:'Kugelhahn', g:'arm', w:40, h:20, pre:'', ports:[[-20,0],[20,0]],
@@ -252,7 +306,23 @@ const SYM = {
     d:'<rect class="f" x="-40" y="-20" width="80" height="40" rx="2"/><path class="d" d="M-28-20v40M-16-20v40M-4-20v40M8-20v40M20-20v40M32-20v40"/>'},
   fbh:{n:'Fußbodenheizkreis', g:'ver', w:120, h:60, pre:'FBH', ports:[[-40,-40],[40,-40]],
     d:'<rect class="f" x="-60" y="-30" width="120" height="60" rx="2"/><path d="M-40-40v10M40-40v10"/><path class="d" d="M-40-30v8h88v12h-96v12h96v12h-96"/>'},
-  vert:{n:'Heizkreisverteiler', g:'ver', w:160, h:20, pre:'V', ports:[[-100,0],[-60,20],[-20,20],[20,20],[60,20]],
+  balken:{n:'Heizkreisverteiler (Verteilerbalken)', g:'vt', pre:'VT', ui:{kind:'n', lbl:'Heizkreise', min:1, max:8, inlet:true, pitch:true}, dyn:balkenGeo, cfg0:{n:3, inlet:'L', p:120},
+    suffix:c => ` für ${c.n} Heizkreis${c.n > 1 ? 'e' : ''}`},
+  hkgu:{n:'Heizkreisgruppe ungemischt', g:'vt', w:80, h:200, pre:'HKR', ports:[[-20,100],[20,100],[-20,-100],[20,-100]],
+    d:HKG_BOX + '<circle class="f" cx="-20" cy="20" r="14"/><path class="k" d="M-28 28L-20 8-12 28Z"/><path class="k" d="M-29-24H-11L-20-38Z"/><path d="M-29-40H-11"/>',
+    parts:() => [['Hocheffizienzpumpe', 1, 1], ['Kugelhahn mit Thermometer', 2, 1], ['Rückschlagventil', 1, 1], ['Wärmedämmschale Heizkreisgruppe', 1, 0]]},
+  hkgm:{n:'Heizkreisgruppe gemischt', g:'vt', w:80, h:200, pre:'HKR', ports:[[-20,100],[20,100],[-20,-100],[20,-100]],
+    d:HKG_BOX + '<circle class="f" cx="-20" cy="-10" r="14"/><path class="k" d="M-28-2L-20-22-12-2Z"/><path class="k" d="M-29-30H-11L-20-44Z"/><path d="M-29-46H-11"/><path d="M-4 50H20"/><path class="f" d="M-30 40H-10L-30 60H-10Z"/><path class="f" d="M-20 50L-4 41V59Z"/><circle class="k" cx="20" cy="50" r="3"/><path d="M-30 50h-4"/><circle class="f" cx="-40" cy="50" r="7"/><text x="-40" y="54" font-size="9">M</text>',
+    parts:() => [['Hocheffizienzpumpe', 1, 1], ['3-Wege-Mischventil', 1, 1], ['Stellmotor für Mischventil', 1, 0], ['Kugelhahn mit Thermometer', 2, 1], ['Rückschlagventil', 1, 1], ['Wärmedämmschale Heizkreisgruppe', 1, 0]]},
+  fbhv:{n:'FBH-Verteiler', g:'vt', pre:'FBV', ui:{kind:'n', lbl:'Heizkreise (Abgänge)', min:2, max:16, stell:true, schrank:true}, dyn:c => vertGeo(c, true), cfg0:{n:6, stell:true, schrank:false},
+    suffix:c => ` ${c.n} Kreise${c.stell ? ', mit Stellantrieben' : ''}${c.schrank ? ', mit Verteilerschrank' : ''}`,
+    parts:c => [['FBH-Vorlaufbalken mit Durchflussmessern, ' + c.n + ' Abgänge', 1, 0], ['FBH-Rücklaufbalken mit Ventileinsätzen, ' + c.n + ' Abgänge', 1, 0], ...(c.stell ? [['Stellantrieb', c.n, 0]] : []),
+      ['Kugelhahn', 2, 1], ['Eurokonus-Anschlussverschraubung', 2 * c.n, 0], ['Füll- und Entleerhahn', 2, 0], ['Entlüfter', 2, 0], ...(c.schrank ? [['Verteilerschrank', 1, 0]] : [])]},
+  hkv:{n:'Heizkörperverteiler', g:'vt', pre:'HKV', ui:{kind:'n', lbl:'Abgänge', min:2, max:16, schrank:true}, dyn:c => vertGeo(c, false), cfg0:{n:4, schrank:false},
+    suffix:c => ` ${c.n} Abgänge${c.schrank ? ', mit Verteilerschrank' : ''}`,
+    parts:c => [['Heizkörperverteiler Vorlaufbalken, ' + c.n + ' Abgänge', 1, 0], ['Heizkörperverteiler Rücklaufbalken, ' + c.n + ' Abgänge', 1, 0],
+      ['Kugelhahn', 2, 1], ['Anschlussverschraubung', 2 * c.n, 0], ['Füll- und Entleerhahn', 2, 0], ['Entlüfter', 2, 0], ...(c.schrank ? [['Verteilerschrank', 1, 0]] : [])]},
+  vert:{n:'Verteilerrohr (einfach)', g:'vt', w:160, h:20, pre:'V', ports:[[-100,0],[-60,20],[-20,20],[20,20],[60,20]],
     d:'<rect class="f" x="-80" y="-7" width="160" height="14" rx="3"/><path d="M-100 0h20M-60 7v13M-20 7v13M20 7v13M60 7v13"/>'},
   zapf:{n:'Zapfstelle', g:'ver', w:40, h:40, pre:'', ports:[[0,20]],
     d:'<path d="M0 20V-4h14v8"/><path class="d" d="M-8-12h16M0-12v8"/>'},
@@ -275,7 +345,8 @@ const SYM_ORDER = Object.keys(SYM);
 function newDoc() {
   return {app:'hydraulikschema', v:1,
     meta:{projekt:'', kunde:'', ersteller:'Stefan Tappeiner', datum:new Date().toLocaleDateString('de-DE')},
-    settings:{scale:0.5, fittings:true, roundUp:true},
+    settings:{scale:0.5, fittings:true, roundUp:true, groupMode:'one'},
+    vert:{inlet:'L', dim:'DN 32', circuits:[{name:'Heizkörper', art:'u', ziel:'hk', kreise:4, dim:'DN 25'}, {name:'Fußbodenheizung', art:'m', ziel:'fbhv', kreise:6, dim:'DN 25'}]},
     pipeDef:clone(PIPE_DEF), items:[], extra:[]};
 }
 let doc = newDoc();
@@ -288,7 +359,7 @@ const V = {x:-200, y:-160, z:1};
 let clip = null;
 
 const byId = id => doc.items.find(i => i.id === id);
-const state = () => JSON.stringify({items:doc.items, extra:doc.extra, meta:doc.meta, settings:doc.settings, pipeDef:doc.pipeDef});
+const state = () => JSON.stringify({items:doc.items, extra:doc.extra, meta:doc.meta, settings:doc.settings, pipeDef:doc.pipeDef, vert:doc.vert});
 function resetHistory() { undoS = []; redoS = []; last = state(); updUndo(); }
 function commit() {
   const s = state();
@@ -307,14 +378,20 @@ function updUndo() { $('#bUndo').disabled = !undoS.length; $('#bRedo').disabled 
 
 // ------------------------------------------------------------------ Geometrie
 function rotP([x, y], r) { for (let i = 0; i < r; i++) [x, y] = [-y, x]; return [x, y]; }
-function portPos(c, i) {
-  let [x, y] = SYM[c.s].ports[i];
-  if (c.mir) x = -x;
-  [x, y] = rotP([x, y], c.rot || 0);
-  return [c.x + x, c.y + y];
+const geoCache = new Map();
+function cfgOf(c) { const s = SYM[c.s]; return s.dyn ? {...s.cfg0, ...(c.cfg || {})} : null; }
+function geo(c) {   // Form eines Bauteils: {w, h, ports:[[x, y, Schlüssel]], d}
+  const s = SYM[c.s];
+  if (!s.dyn) { if (!s._g) s._g = {w:s.w, h:s.h, d:s.d, ports:s.ports.map((p, i) => [p[0], p[1], i])}; return s._g; }
+  const cfg = cfgOf(c), k = c.s + JSON.stringify(cfg);
+  let g = geoCache.get(k); if (!g) { g = s.dyn(cfg); geoCache.set(k, g); if (geoCache.size > 500) geoCache.clear(); }
+  return g;
 }
-function ports(c) { return SYM[c.s].ports.map((_, i) => portPos(c, i)); }
-function half(c) { const s = SYM[c.s]; return (c.rot || 0) % 2 ? [s.h / 2, s.w / 2] : [s.w / 2, s.h / 2]; }
+function toWorldPt(c, x, y) { if (c.mir) x = -x; [x, y] = rotP([x, y], c.rot || 0); return [c.x + x, c.y + y]; }
+function portsK(c) { return geo(c).ports.map(p => [...toWorldPt(c, p[0], p[1]), p[2]]); }
+function ports(c) { return portsK(c).map(p => [p[0], p[1]]); }
+function portByKey(c, key) { const p = geo(c).ports.find(q => q[2] === key); return p ? toWorldPt(c, p[0], p[1]) : null; }
+function half(c) { const g = geo(c); return (c.rot || 0) % 2 ? [g.h / 2, g.w / 2] : [g.w / 2, g.h / 2]; }
 const eq = (a, b) => a[0] === b[0] && a[1] === b[1];
 function normPts(p) {
   // doppelte und gerade durchlaufende Punkte entfernen, schräge Strecken rechtwinklig machen
@@ -358,10 +435,10 @@ function moveEnd(orig, end, np) {
   return normPts(p);
 }
 // Knoten: T-Stücke und Punkte
-function junctions() {
+function junctions(items = doc.items) {
   const portSet = new Set();
-  for (const c of doc.items) if (c.t === 'comp') for (const p of ports(c)) portSet.add(p.join(','));
-  const pipes = doc.items.filter(i => i.t === 'pipe' && i.pts.length >= 2);
+  for (const c of items) if (c.t === 'comp') for (const p of ports(c)) portSet.add(p.join(','));
+  const pipes = items.filter(i => i.t === 'pipe' && i.pts.length >= 2);
   const m = new Map();
   const add = (pt, n, pipe, dir) => { const k = pt.join(','); const o = m.get(k) || {pt, deg:0, pipes:[], dirs:[]}; o.deg += n; o.pipes.push(pipe); if (dir) o.dirs.push(dir); m.set(k, o); };
   for (const p of pipes) {
@@ -386,8 +463,8 @@ function junctions() {
 const svgNS = 'http://www.w3.org/2000/svg';
 const world = $('#world'), cv = $('#cv');
 function compSvg(c, selected) {
-  const s = SYM[c.s], [hx, hy] = half(c);
-  let out = `<g class="sym" transform="translate(${c.x} ${c.y}) rotate(${(c.rot || 0) * 90}) scale(${c.mir ? -1 : 1} 1)">${s.d}</g>`;
+  const [hx, hy] = half(c);
+  let out = `<g class="sym" transform="translate(${c.x} ${c.y}) rotate(${(c.rot || 0) * 90}) scale(${c.mir ? -1 : 1} 1)">${geo(c).d}</g>`;
   if (c.s === 'box' && c.name) out += `<text x="${c.x}" y="${c.y + 4}" text-anchor="middle" font-size="12" fill="#1b2230">${esc(c.name.length > 14 ? c.name.slice(0, 13) + '…' : c.name)}</text>`;
   if (c.label) out += `<text x="${c.x + hx + 6}" y="${c.y - hy + 11}" font-size="12" font-weight="600" fill="${selected ? '#1f4fe0' : '#1b2230'}">${esc(c.label)}</text>`;
   if (c.sub) out += `<text x="${c.x + hx + 6}" y="${c.y - hy + (c.label ? 25 : 11)}" font-size="11" fill="#566074">${esc(c.sub)}</text>`;
@@ -413,7 +490,7 @@ const SYM_CSS = '.sym *{stroke:#1b2230;stroke-width:2;fill:none;stroke-linejoin:
 function drawingSvg(items, withSel) {
   let s = '';
   for (const i of items) if (i.t === 'pipe') s += pipeSvg(i);
-  const {tees} = junctions();
+  const {tees} = junctions(items);
   for (const o of tees) s += `<circle cx="${o.pt[0]}" cy="${o.pt[1]}" r="4.5" fill="#1b2230"/>`;
   for (const i of items) if (i.t === 'comp') s += compSvg(i, withSel && sel.has(i.id));
   for (const i of items) if (i.t === 'text') s += textSvg(i);
@@ -469,7 +546,7 @@ function attachments(compIds) {
   // Leitungsenden, die an Anschlüssen der Bauteile hängen
   const res = [];
   const pmap = [];
-  for (const id of compIds) { const c = byId(id); if (c && c.t === 'comp') ports(c).forEach((p, k) => pmap.push({c, k, p})); }
+  for (const id of compIds) { const c = byId(id); if (c && c.t === 'comp') portsK(c).forEach(p => pmap.push({c, k:p[2], p:[p[0], p[1]]})); }
   for (const pipe of doc.items) if (pipe.t === 'pipe' && !sel.has(pipe.id) && pipe.pts.length >= 2) {
     const ends = [0, 1].map(e => pmap.find(o => eq(o.p, e ? pipe.pts[pipe.pts.length - 1] : pipe.pts[0])));
     if (ends[0] || ends[1]) res.push({pipe, orig:clone(pipe.pts), ends});
@@ -480,7 +557,7 @@ function applyAttachments(att, delta) {
   for (const a of att) {
     if (a.ends[0] && a.ends[1] && delta) { a.pipe.pts = a.orig.map(q => [q[0] + delta[0], q[1] + delta[1]]); continue; }
     let p = a.orig;
-    for (const e of [0, 1]) if (a.ends[e]) p = moveEnd(p, e, portPos(a.ends[e].c, a.ends[e].k));
+    for (const e of [0, 1]) if (a.ends[e]) { const np = portByKey(a.ends[e].c, a.ends[e].k); if (np) p = moveEnd(p, e, np); }
     a.pipe.pts = p;
   }
 }
@@ -618,6 +695,7 @@ function nextLabel(s) {
 }
 function addComp(s, x, y) {
   const c = {id:uid(), t:'comp', s, x:snap(x), y:snap(y), rot:0, mir:false, name:SYM[s].n, label:nextLabel(s), sub:'', dim:'', typ:'', qty:1, inList:true};
+  if (SYM[s].cfg0) c.cfg = clone(SYM[s].cfg0);
   doc.items.push(c); sel = new Set([c.id]); commit(); return c;
 }
 function placeAt(w) { const s = placing; disarm(); addComp(s, w[0], w[1]); renderAll(); }
@@ -625,8 +703,9 @@ function placeAt(w) { const s = placing; disarm(); addComp(s, w[0], w[1]); rende
 // ------------------------------------------------------------------ Bearbeiten
 function removeItems(ids) { const s = new Set(ids); doc.items = doc.items.filter(i => !s.has(i.id)); for (const id of ids) sel.delete(id); }
 function delSel() { if (!sel.size) return; removeItems([...sel]); commit(); renderAll(); }
-function transformSel(fn) {
-  const comps = [...sel].map(byId).filter(i => i && i.t === 'comp'); if (!comps.length) return;
+function transformSel(fn) { changeComps([...sel].map(byId).filter(i => i && i.t === 'comp'), fn); }
+function changeComps(comps, fn) {   // Bauteile ändern, angeschlossene Leitungen bleiben dran
+  if (!comps.length) return;
   const att = attachments(comps.map(c => c.id));
   comps.forEach(fn); applyAttachments(att, null);
   for (const a of att) a.pipe.pts = normPts(a.pipe.pts);
@@ -695,7 +774,7 @@ function renderMedia() {
 
 // ------------------------------------------------------------------ Symbolleiste links
 function symIcon(s) {
-  const d = SYM[s], pad = 8;
+  const d = geo({s, cfg:SYM[s].cfg0}), pad = 8;
   const xs = d.ports.map(p => p[0]).concat([-d.w / 2, d.w / 2]), ys = d.ports.map(p => p[1]).concat([-d.h / 2, d.h / 2]);
   const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad, sz = Math.max(x1 - x0, y1 - y0);
   return `<svg viewBox="${(x0 + x1) / 2 - sz / 2} ${(y0 + y1) / 2 - sz / 2} ${sz} ${sz}" aria-hidden="true"><style>${SYM_CSS}</style><g class="sym">${d.d}</g></svg>`;
@@ -747,6 +826,7 @@ function renderProps() {
       ${fieldHtml(items, 'typ', 'Hersteller / Typ')}
       <div class="row2">${fieldHtml(items, 'qty', 'Anzahl je Symbol')}<div></div></div>
       <label class="chk"><input type="checkbox" id="pInList"${items.every(i => i.inList !== false) ? ' checked' : ''}>In Materialliste</label>
+      ${one ? cfgHtml(one) : ''}
       <div class="grp"><button class="btn" id="pRot" type="button">Drehen <kbd>R</kbd></button><button class="btn" id="pMir" type="button">Spiegeln <kbd>M</kbd></button><button class="btn danger" id="pDel" type="button">Löschen</button></div>
       ${dl('dlDim', DIMS)}`;
   } else if (items.every(i => i.t === 'pipe')) {
@@ -786,6 +866,24 @@ function renderProps() {
     f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderProps(); });
   });
   const on = (id, fn) => { const b = P.querySelector('#' + id); if (b) b.addEventListener(b.type === 'checkbox' || b.tagName === 'SELECT' || b.tagName === 'INPUT' ? 'change' : 'click', fn); };
+  P.querySelectorAll('[data-slot]').forEach(b => b.addEventListener('click', () => {
+    const c = items[0], cfg = cfgOf(c), side = b.dataset.side, k = +b.dataset.slot, arr = [...(cfg[side] || [])];
+    const i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else arr.push(k);
+    setCfg(c, {[side]:arr.sort((x, y) => x - y)});
+  }));
+  P.querySelectorAll('[data-cfg]').forEach(f => f.addEventListener('change', () => {
+    const c = items[0], k = f.dataset.cfg, v = f.type === 'checkbox' ? f.checked : /^(n|w|h|p)$/.test(k) ? Number(f.value) : f.value;
+    setCfg(c, {[k]:v});
+  }));
+  P.querySelectorAll('[data-coil]').forEach(f => f.addEventListener('change', () => {
+    const c = items[0], cfg = cfgOf(c), i = +f.dataset.coil, coils = clone(cfg.coils || []);
+    const row = [...P.querySelectorAll(`[data-coil="${i}"]`)].reduce((o, e) => (o[e.dataset.ck] = e.value, o), {});
+    if (!row.side) coils.splice(i, 1);
+    else { const a = Number(row.a), b = Number(row.b); coils[i] = {side:row.side, a:Math.min(a, b), b:Math.max(a, b)};
+      const arr = new Set(cfg[row.side] || []); arr.add(a); arr.add(b); setCfg(c, {coils:coils.filter(Boolean), [row.side]:[...arr].sort((x, y) => x - y)}); return; }
+    setCfg(c, {coils:coils.filter(Boolean)});
+  }));
+  on('pSplit', e => { items[0].split = e.target.checked; commit(); });
   on('pDel', delSel); on('pRot', rotateSel); on('pMir', mirrorSel);
   on('pInList', e => { items.forEach(i => i.inList = e.target.checked); commit(); });
   on('pBold', e => { items[0].bold = e.target.checked; commit(); render(); });
@@ -794,16 +892,52 @@ function renderProps() {
   function updLenNote() { const n = P.querySelector('.note b'); if (n) n.textContent = fmt(items.reduce((a, p) => a + pipeLen(p), 0)) + ' m'; }
 }
 
+function setCfg(c, patch) { changeComps([c], x => { x.cfg = {...cfgOf(x), ...patch}; }); }
+function cfgHtml(c) {
+  const S = SYM[c.s], cfg = cfgOf(c); let h = '';
+  if (S.ui?.kind === 'sp') {
+    const ns = cfg.h / 20 - 1, nt = cfg.w / 20 - 1;
+    const row = (side, lbl, n) => `<div class="slots"><span class="sl">${lbl}</span>${Array.from({length:n}, (_, k) => `<button type="button" class="slot${(cfg[side] || []).includes(k) ? ' on' : ''}" data-side="${side}" data-slot="${k}" aria-pressed="${(cfg[side] || []).includes(k)}" title="${lbl} ${k + 1}">${k + 1}</button>`).join('')}</div>`;
+    const opt = (n, v) => Array.from({length:n}, (_, k) => `<option value="${k}"${k === v ? ' selected' : ''}>${k + 1}</option>`).join('');
+    const coil = i => { const cl = (cfg.coils || [])[i] || {};
+      return `<div class="row3"><select data-coil="${i}" data-ck="side" aria-label="Wendel ${i + 1} Seite"><option value="">Wendel ${i + 1}: keine</option><option value="L"${cl.side === 'L' ? ' selected' : ''}>Wendel ${i + 1}: links</option><option value="R"${cl.side === 'R' ? ' selected' : ''}>Wendel ${i + 1}: rechts</option></select>
+        <select data-coil="${i}" data-ck="a" aria-label="von">${opt(ns, cl.a ?? 0)}</select><select data-coil="${i}" data-ck="b" aria-label="bis">${opt(ns, cl.b ?? Math.min(ns - 1, 2))}</select></div>`; };
+    h += `<div class="sec"><h3>Größe</h3><div class="row2">
+      <label class="fld">Höhe<select data-cfg="h">${[80, 120, 160, 200, 240, 280, 320, 400, 480].map(v => `<option value="${v}"${v === cfg.h ? ' selected' : ''}>${v / 20} Kästchen</option>`).join('')}</select></label>
+      <label class="fld">Breite<select data-cfg="w">${[40, 80, 120, 160].map(v => `<option value="${v}"${v === cfg.w ? ' selected' : ''}>${v / 20} Kästchen</option>`).join('')}</select></label></div></div>
+      <div class="sec"><h3>Anschlüsse <span style="font-weight:400;color:var(--mut)">– anklicken = an/aus</span></h3>
+      ${row('L', 'Links', ns)}${row('R', 'Rechts', ns)}${nt > 0 ? row('T', 'Oben', nt) + row('B', 'Unten', nt) : ''}
+      <div class="note" style="padding:6px 10px">Links/rechts von oben nach unten gezählt, oben/unten von links nach rechts.</div></div>
+      <div class="sec"><h3>Wärmetauscher (Wendel) <span style="font-weight:400;color:var(--mut)">– Seite, von, bis</span></h3>${coil(0)}${coil(1)}</div>`;
+  }
+  if (S.ui?.kind === 'n') {
+    h += `<div class="sec"><label class="fld">${S.ui.lbl}<select data-cfg="n">${Array.from({length:S.ui.max - S.ui.min + 1}, (_, k) => k + S.ui.min).map(v => `<option${v === cfg.n ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${S.ui.inlet ? `<label class="fld">Anschluss Wärmeerzeuger<select data-cfg="inlet">${[['L', 'links'], ['R', 'rechts'], ['LR', 'links und rechts']].map(([k, t]) => `<option value="${k}"${cfg.inlet === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      ${S.ui.pitch ? `<label class="fld">Abstand der Heizkreise<select data-cfg="p">${[120, 160, 200, 240].map(v => `<option value="${v}"${v === (cfg.p || 120) ? ' selected' : ''}>${v / 20} Kästchen</option>`).join('')}</select></label>` : ''}
+      ${S.ui.stell ? `<label class="chk"><input type="checkbox" data-cfg="stell"${cfg.stell ? ' checked' : ''}>Mit Stellantrieben</label>` : ''}
+      ${S.ui.schrank ? `<label class="chk"><input type="checkbox" data-cfg="schrank"${cfg.schrank ? ' checked' : ''}>Mit Verteilerschrank</label>` : ''}</div>`;
+  }
+  if (S.parts) {
+    const gm = doc.settings.groupMode || 'one';
+    h += `<div class="sec"><h3>Materialliste</h3>${gm === 'choose' ? `<label class="chk"><input type="checkbox" id="pSplit"${c.split ? ' checked' : ''}>In Einzelteile auflösen</label>`
+      : `<div class="note" style="padding:6px 10px">Baugruppe wird ${gm === 'parts' ? 'in Einzelteile aufgelöst' : 'als 1 Position'} aufgeführt. Umstellen: Materialliste → Berechnung.</div>`}</div>`;
+  }
+  return h;
+}
+
 // ------------------------------------------------------------------ Materialliste
+function splitParts(c) { const m = doc.settings.groupMode || 'one'; return m === 'parts' || (m === 'choose' && !!c.split); }
 function ceilHalf(v) { return doc.settings.roundUp ? Math.ceil(v * 2 - 1e-9) / 2 : Math.round(v * 10) / 10; }
 function material() {
   const groups = [];
   for (const [g, gn] of Object.entries(GROUPS)) {
     const m = new Map();
+    const addRow = (name, typ, dim, qty, ord) => { const key = [name, typ, dim].join('|');
+      const r = m.get(key) || {name, typ, dim, qty:0, unit:'Stk', ord}; r.qty += qty; m.set(key, r); };
     for (const c of doc.items) if (c.t === 'comp' && c.inList !== false && SYM[c.s].g === g) {
-      const key = [c.name, c.typ, c.dim].join('|');
-      const r = m.get(key) || {name:c.name || SYM[c.s].n, typ:c.typ || '', dim:c.dim || '', qty:0, unit:'Stk', ord:SYM_ORDER.indexOf(c.s)};
-      r.qty += Number(c.qty) || 1; m.set(key, r);
+      const S = SYM[c.s], cfg = cfgOf(c), n = Number(c.qty) || 1, ord = SYM_ORDER.indexOf(c.s);
+      if (S.parts && splitParts(c)) { S.parts(cfg).forEach(([pn, q, useDim], k) => addRow(pn, '', useDim ? c.dim || '' : '', q * n, ord + k / 100)); continue; }
+      addRow((c.name || S.n) + (S.suffix ? S.suffix(cfg) : ''), c.typ || '', c.dim || '', n, ord);
     }
     const rows = [...m.values()].sort((a, b) => a.ord - b.ord || a.name.localeCompare(b.name) || a.dim.localeCompare(b.dim));
     if (rows.length) groups.push({title:gn, rows, cols:['Bezeichnung', 'Hersteller / Typ']});
@@ -857,7 +991,8 @@ function renderList() {
     <div class="card"><h3>Berechnung</h3>
       <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="lScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
       <label class="chk"><input type="checkbox" id="lFit"${doc.settings.fittings ? ' checked' : ''}>Bögen und T-Stücke zählen</label>
-      <label class="chk"><input type="checkbox" id="lRound"${doc.settings.roundUp ? ' checked' : ''}>Rohrlängen auf 0,5 m aufrunden</label></div>
+      <label class="chk"><input type="checkbox" id="lRound"${doc.settings.roundUp ? ' checked' : ''}>Rohrlängen auf 0,5 m aufrunden</label>
+      <label class="fld">Baugruppen (Heizkreisgruppen, Verteiler)<select id="lGm">${[['one', 'als 1 Position'], ['parts', 'in Einzelteile aufgelöst'], ['choose', 'je Baugruppe wählbar']].map(([k, t]) => `<option value="${k}"${(doc.settings.groupMode || 'one') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <div class="grp"><button class="btn" id="lCsv" type="button">Export CSV (Excel)</button><button class="btn pri" id="lPrint" type="button">Drucken / PDF</button></div>
     <p class="note" style="margin:0">Der Ausdruck zeigt auf Seite 1 das Schema mit Schriftfeld, danach diese Liste. Für eine PDF-Datei im Druckfenster „Microsoft Print to PDF“ bzw. „Als PDF speichern“ wählen.</p>
   </aside></div>`;
@@ -871,6 +1006,7 @@ function renderList() {
   L.querySelectorAll('[data-meta]').forEach(f => { f.addEventListener('input', () => { doc.meta[f.dataset.meta] = f.value; updTitle(); }); f.addEventListener('change', () => commit()); });
   L.querySelector('#lScale').addEventListener('change', e => { const v = Number(e.target.value); if (v > 0) { doc.settings.scale = v; commit(); updStatus(); renderList(); } });
   L.querySelector('#lFit').addEventListener('change', e => { doc.settings.fittings = e.target.checked; commit(); renderList(); });
+  L.querySelector('#lGm').addEventListener('change', e => { doc.settings.groupMode = e.target.value; commit(); renderList(); });
   L.querySelector('#lRound').addEventListener('change', e => { doc.settings.roundUp = e.target.checked; commit(); renderList(); });
   L.querySelector('#lCsv').addEventListener('click', exportCsv);
   L.querySelector('#lPrint').addEventListener('click', doPrint);
@@ -880,6 +1016,83 @@ function allRows() {
   for (const g of material()) for (const r of g.rows) out.push({pos:++pos, grp:g.title, name:r.name, typ:r.typ, dim:r.dim, qty:r.dec ? fmt(r.qty, 1) : String(r.qty), unit:r.unit});
   for (const r of doc.extra) if ((r.name || '').trim()) out.push({pos:++pos, grp:'Eigene Positionen', name:r.name, typ:r.typ || '', dim:r.dim || '', qty:String(r.qty ?? ''), unit:r.unit || ''});
   return out;
+}
+
+// ------------------------------------------------------------------ Verteilung (Assistent)
+const ZIEL = {hk:'Heizkörper', hkv:'Heizkörperverteiler', fbhv:'FBH-Verteiler', none:'keiner (nur Abgang)'};
+function genVert(v, left, by) {
+  const cs = v.circuits, n = Math.max(1, cs.length), P = cs.some(c => c.ziel === 'fbhv' || c.ziel === 'hkv') ? 200 : 120, bx = left + n * P / 2, out = [];
+  const mk = (s, x, y, o = {}) => { const c = {id:uid(), t:'comp', s, x, y, rot:0, mir:false, name:SYM[s].n, label:'', sub:'', dim:'', typ:'', qty:1, inList:true, gen:'vt', ...o};
+    if (SYM[s].cfg0) c.cfg = {...clone(SYM[s].cfg0), ...(o.cfg || {})}; out.push(c); return c; };
+  const pipe = (m, pts, dim) => out.push({id:uid(), t:'pipe', m, pts, mat:(doc.pipeDef[m] || {}).mat || '', dim:dim || (doc.pipeDef[m] || {}).dim || '', label:'', len:null, gen:'vt'});
+  mk('balken', bx, by, {cfg:{n, inlet:v.inlet || 'L', p:P}, label:'VT1', dim:v.dim || ''});
+  cs.forEach((c, i) => {
+    const x = bx - (n - 1) * P / 2 + P * i;
+    mk(c.art === 'm' ? 'hkgm' : 'hkgu', x, by - 200, {label:'HKR' + (i + 1), sub:c.name || '', dim:c.dim || ''});
+    pipe('vl', [[x - 20, by - 60], [x - 20, by - 100]]); pipe('rl', [[x + 20, by - 60], [x + 20, by - 100]]);
+    if (c.ziel === 'hk') {
+      mk('hk', x, by - 380, {dim:''});
+      pipe('vl', [[x - 20, by - 300], [x - 20, by - 360]]); pipe('rl', [[x + 20, by - 300], [x + 20, by - 360]]);
+    } else if (c.ziel === 'fbhv' || c.ziel === 'hkv') {
+      const k = Math.max(2, Math.min(16, Number(c.kreise) || 4)), hw = 20 * k + 20;
+      mk(c.ziel, x + 20, by - 340 - hw - 40, {rot:3, cfg:{n:k}, label:(c.ziel === 'fbhv' ? 'FBV' : 'HKV') + (i + 1), dim:c.dim || ''});
+      pipe('vl', [[x - 20, by - 300], [x - 20, by - 340]]); pipe('rl', [[x + 20, by - 300], [x + 20, by - 340]]);
+    }
+  });
+  return out;
+}
+function vertPreview() {
+  const items = genVert(doc.vert, 0, 0), b = bounds(items), pad = 30;
+  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau der Heizungsverteilung" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+}
+function applyVert() {
+  const v = doc.vert; if (!v.circuits.length) { toast('Bitte mindestens einen Heizkreis eintragen.'); return; }
+  const old = doc.items.filter(i => i.gen === 'vt'), ob = old.find(i => i.s === 'balken');
+  let left, by;
+  if (ob) { const oc = cfgOf(ob); left = ob.x - oc.n * (oc.p || 120) / 2; by = ob.y; }
+  else { const b = bounds(doc.items); left = b ? snap(b[2] + 160) : 0; by = b ? snap(Math.max(b[3], b[1] + 500)) : 400; }
+  removeItems(old.map(i => i.id));
+  const items = genVert(v, left, by); doc.items.push(...items);
+  sel = new Set(items.map(i => i.id)); commit(); showView('schema'); renderAll(); fit();
+  toast(old.length ? 'Verteilung im Schema ersetzt (Strg+Z = zurück)' : 'Verteilung ins Schema übernommen');
+}
+function renderVert() {
+  const v = doc.vert, hasOld = doc.items.some(i => i.gen === 'vt');
+  const opt = (o, cur) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${t}</option>`).join('');
+  let h = `<div class="lwrap"><section class="lmain">
+    <p style="margin:0 0 12px;color:var(--mut)">Heizkreise eintragen – die App zeichnet daraus den Aufbau der Heizungsverteilung: Verteilerbalken, darauf je Heizkreis eine Pumpengruppe (ungemischt oder gemischt) und darüber den Verbraucher bzw. FBH- oder Heizkörperverteiler.</p>
+    <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:5%">Nr.</th><th style="width:27%">Heizkreis</th><th style="width:17%">Pumpengruppe</th><th style="width:22%">Verbraucher</th><th style="width:10%">Kreise</th><th style="width:13%">Dimension</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>`;
+  v.circuits.forEach((c, i) => {
+    h += `<tr><td>HKR${i + 1}</td><td><input data-vc="${i}" data-vk="name" value="${esc(c.name)}" aria-label="Name Heizkreis ${i + 1}" placeholder="z. B. FBH EG"></td>
+      <td><select data-vc="${i}" data-vk="art" aria-label="Pumpengruppe">${opt({u:'ungemischt', m:'gemischt'}, c.art)}</select></td>
+      <td><select data-vc="${i}" data-vk="ziel" aria-label="Verbraucher">${opt(ZIEL, c.ziel)}</select></td>
+      <td>${c.ziel === 'fbhv' || c.ziel === 'hkv' ? `<input data-vc="${i}" data-vk="kreise" type="number" min="2" max="16" value="${esc(c.kreise)}" aria-label="Anzahl Kreise">` : '<span class="ph2">–</span>'}</td>
+      <td><input data-vc="${i}" data-vk="dim" value="${esc(c.dim)}" list="dlDimV" aria-label="Dimension"></td>
+      <td><button class="btn icon danger" data-vd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></td></tr>`;
+  });
+  if (!v.circuits.length) h += '<tr><td colspan="7" class="ph2" style="text-align:center">Noch kein Heizkreis</td></tr>';
+  h += `</tbody></table></div>${dl('dlDimV', DIMS)}
+    <button class="btn" id="vAdd" type="button" style="margin-top:10px"${v.circuits.length >= 8 ? ' disabled' : ''}>+ Heizkreis</button>
+    <h2 class="lh">Vorschau</h2><div class="prev" id="vPrev">${v.circuits.length ? vertPreview() : '<div class="ph2" style="padding:30px;text-align:center">Keine Heizkreise</div>'}</div></section>
+  <aside class="lside"><div class="card"><h3>Verteilerbalken</h3>
+    <label class="fld">Anschluss Wärmeerzeuger<select id="vInlet">${opt({L:'links', R:'rechts', LR:'links und rechts'}, v.inlet)}</select></label>
+    <label class="fld">Dimension Verteilerbalken<input id="vDim" value="${esc(v.dim)}" list="dlDimV"></label></div>
+    <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">${hasOld ? 'Verteilung im Schema ersetzen' : 'Ins Schema übernehmen'}</button>
+    <p class="note" style="margin:0">${hasOld ? 'Die bereits übernommene Verteilung wird ersetzt (am gleichen Platz). Leitungen zum Wärmeerzeuger bleiben, Änderungen an den übernommenen Teilen gehen verloren. Strg+Z macht es rückgängig.' : 'Die Verteilung wird rechts neben das bestehende Schema gesetzt. Danach kannst du alles wie gewohnt verschieben, ergänzen und mit dem Wärmeerzeuger verbinden.'}</p>
+    <p class="note" style="margin:0">Alle Teile gibt es auch einzeln links in der Symbolleiste unter „Heizungsverteilung“.</p>
+  </aside></div>`;
+  const W = $('#vertView'); const st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
+  const upd = () => { const p = W.querySelector('#vPrev'); if (p) p.innerHTML = v.circuits.length ? vertPreview() : ''; };
+  W.querySelectorAll('[data-vc]').forEach(f => {
+    const c = v.circuits[+f.dataset.vc], k = f.dataset.vk;
+    f.addEventListener('input', () => { c[k] = k === 'kreise' ? Math.max(2, Math.min(16, parseInt(f.value, 10) || 2)) : f.value; if (f.tagName !== 'SELECT') upd(); });
+    f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); });
+  });
+  W.querySelectorAll('[data-vd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.vd, 1); commit(); renderVert(); }));
+  W.querySelector('#vAdd').addEventListener('click', () => { v.circuits.push({name:'', art:'m', ziel:'fbhv', kreise:6, dim:'DN 25'}); commit(); renderVert(); W.querySelectorAll('[data-vk="name"]')[v.circuits.length - 1]?.focus(); });
+  W.querySelector('#vInlet').addEventListener('change', e => { v.inlet = e.target.value; commit(); upd(); });
+  W.querySelector('#vDim').addEventListener('change', e => { v.dim = e.target.value; commit(); });
+  W.querySelector('#vApply').addEventListener('click', applyVert);
 }
 
 // ------------------------------------------------------------------ Export / Druck
@@ -926,7 +1139,7 @@ function load(txt, path) {
   const d = JSON.parse(txt);
   if (!d || !Array.isArray(d.items)) throw 'Das ist keine Hydraulikschema-Datei.';
   const n = newDoc();
-  doc = {...n, ...d, meta:{...n.meta, ...(d.meta || {})}, settings:{...n.settings, ...(d.settings || {})}, pipeDef:{...n.pipeDef, ...(d.pipeDef || {})}, extra:d.extra || []};
+  doc = {...n, ...d, meta:{...n.meta, ...(d.meta || {})}, settings:{...n.settings, ...(d.settings || {})}, pipeDef:{...n.pipeDef, ...(d.pipeDef || {})}, extra:d.extra || [], vert:d.vert || n.vert};
   doc.items = doc.items.filter(i => i.t !== 'comp' || SYM[i.s]);
   filePath = path || ''; sel.clear(); resetHistory(); dirty = false; updTitle(); renderAll(); fit();
 }
@@ -970,13 +1183,15 @@ $('#bSave').addEventListener('click', () => save(false)); $('#bSaveAs').addEvent
 $('#bUndo').addEventListener('click', undo); $('#bRedo').addEventListener('click', redo);
 $('#bCsv').addEventListener('click', exportCsv); $('#bPrint').addEventListener('click', doPrint); $('#bFit').addEventListener('click', fit);
 function showView(v) {
-  view = v; $('#tSchema').classList.toggle('on', v === 'schema'); $('#tList').classList.toggle('on', v === 'list');
+  view = v; $('#tSchema').classList.toggle('on', v === 'schema'); $('#tList').classList.toggle('on', v === 'list'); $('#tVert').classList.toggle('on', v === 'vert');
   ['#pal', '#stage', '#props', '#toolbar'].forEach(s => $(s).style.display = v === 'schema' ? '' : 'none');
   $('#listView').style.display = v === 'list' ? 'block' : 'none';
-  if (v === 'list') { disarm(); finishPipe(); renderList(); } else render();
+  $('#vertView').style.display = v === 'vert' ? 'block' : 'none';
+  if (v !== 'schema') { disarm(); finishPipe(); }
+  if (v === 'list') renderList(); else if (v === 'vert') renderVert(); else render();
   $('#tList').textContent = 'Materialliste (' + allRows().length + ')';
 }
-$('#tSchema').addEventListener('click', () => showView('schema')); $('#tList').addEventListener('click', () => showView('list'));
+$('#tSchema').addEventListener('click', () => showView('schema')); $('#tVert').addEventListener('click', () => showView('vert')); $('#tList').addEventListener('click', () => showView('list'));
 
 // ------------------------------------------------------------------ Tastatur
 addEventListener('keydown', e => {
@@ -1010,7 +1225,7 @@ addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.clas
 // ------------------------------------------------------------------ Allgemein
 function toast(msg, kind = '') { const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; $('#toasts').appendChild(d); setTimeout(() => d.remove(), kind === 'err' ? 7000 : 3000); }
 function updStatus() { $('#sScale').textContent = 'Maßstab: 1 Raster = ' + fmt(doc.settings.scale, 2) + ' m'; }
-function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; }
+function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'vert') renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; }
 addEventListener('resize', () => render());
 
 // Auto-Update (wie DiCo Manager und Jahresbilanz)

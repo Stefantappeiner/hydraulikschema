@@ -7,6 +7,10 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Materialliste: Bauteile werden gezählt, Rohrlängen nach Maßstab summiert, Bögen und T-Stücke automatisch, eigene Positionen
 - Export CSV (Excel), Drucken / PDF mit Schriftfeld
 - Projekte als `.hydraulik`-Datei speichern und öffnen
+- Speicher und Weiche: Größe, Anschlüsse links/rechts/oben/unten einzeln an/aus, bis zu 2 Wärmetauscher-Wendeln; Elektro-Heizpatrone
+- Heizungsverteilung: Verteilerbalken, Heizkreisgruppen ungemischt/gemischt, FBH-Verteiler, Heizkörperverteiler
+- Reiter „Verteilung“: Heizkreise eintragen, die App zeichnet den Aufbau der Verteilung
+- Baugruppen in der Materialliste als 1 Position, in Einzelteile aufgelöst oder je Baugruppe wählbar
 
 ## Tastenkürzel
 V Auswahl · L Leitung · T Text · R drehen · M spiegeln · Entf löschen · Strg+Z/Y · Strg+D duplizieren · Strg+S speichern · Esc abbrechen · Mausrad zoomen · Leertaste oder mittlere Maustaste + ziehen = verschieben
