@@ -112,7 +112,10 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
   .pp1{height:188mm;display:flex;flex-direction:column}
   .pp1 svg{flex:1;width:100%;min-height:0}
   .pp2{page:liste;break-before:page}
-  .sfeld{display:grid;grid-template-columns:2fr 2fr 1.3fr 1fr;border:1px solid #000;font-size:9pt}
+  .pp1.tall{page:hoch;height:270mm}
+  .pp1.brk{break-before:page}
+  @page hoch{size:A4 portrait;margin:12mm}
+  .sfeld{display:grid;grid-template-columns:2fr 2fr 1.2fr 1.3fr 1fr;border:1px solid #000;font-size:9pt}
   .sfeld div{padding:3px 6px;border-left:1px solid #000}.sfeld div:first-child{border-left:0}
   .sfeld b{display:block;font-size:7pt;font-weight:400;color:#444}
   #print table{width:100%;border-collapse:collapse;font-size:9pt;margin-bottom:8px}
@@ -143,7 +146,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     </div>
     <nav class="tabs" aria-label="Ansicht">
       <button type="button" id="tSchema" class="on">Schema</button>
-      <button type="button" id="tVert">Verteilung</button>
+      <button type="button" id="tVert">Verteilungsplan</button>
       <button type="button" id="tList">Materialliste</button>
     </nav>
     <div class="grp">
@@ -161,6 +164,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
     <span class="grp" id="media"></span>
     <span class="sep"></span>
     <button class="btn" id="bFit" type="button" title="Alles zeigen (F)">Alles zeigen</button>
+    <button class="btn pri" id="bAsst" type="button" style="display:none">Stockwerks-Assistent</button>
   </div>
   <div id="main">
     <aside id="pal" aria-label="Symbole">
@@ -208,11 +212,12 @@ const MEDIA = {
   zirk: {n:'Zirkulation', c:'#7b3fc4', dash:'10 6'},
   sol:  {n:'Solar',       c:'#c99a00'},
   son:  {n:'Sonstige',    c:'#555b66'},
+  deko: {n:'Hilfslinie',  c:'#9aa2b2', dash:'3 5', deco:true},
 };
 const PIPE_DEF = {
   vl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'}, rl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'},
   kw:{mat:'Mehrschichtverbundrohr', dim:'20 × 2'}, ww:{mat:'Mehrschichtverbundrohr', dim:'20 × 2'},
-  zirk:{mat:'Mehrschichtverbundrohr', dim:'16 × 2'}, sol:{mat:'Edelstahl-Wellrohr', dim:'DN 16'}, son:{mat:'Rohr', dim:''},
+  zirk:{mat:'Mehrschichtverbundrohr', dim:'16 × 2'}, sol:{mat:'Edelstahl-Wellrohr', dim:'DN 16'}, son:{mat:'Rohr', dim:''}, deko:{mat:'', dim:''},
 };
 const MATS = ['Mehrschichtverbundrohr','Kupferrohr','C-Stahlrohr (Pressfitting)','Stahlrohr verzinkt','Edelstahlrohr','Edelstahl-Wellrohr','PE-Xa-Rohr','PP-R-Rohr','PE-Rohr'];
 const DIMS = ['16 × 2','20 × 2','26 × 3','32 × 3','40 × 3,5','50 × 4','63 × 4,5','12','15','18','22','28','35','42','DN 15','DN 20','DN 25','DN 32','DN 40','DN 50','½"','¾"','1"','1 ¼"','1 ½"','2"'];
@@ -232,11 +237,13 @@ function speicherGeo(c) {
   for (const k of c.B || []) if (k < nt) { ports.push([sx(k), hh + 20, 'B' + k]); st += `M${sx(k)} ${hh}v20`; }
   for (const cl of c.coils || []) {
     const a = Math.min(cl.a, cl.b), b = Math.max(cl.a, cl.b); if (b >= ns || a === b) continue;
-    const x0 = cl.side === 'R' ? hw : -hw, dir = cl.side === 'R' ? -1 : 1, amp = Math.min(w - 14, 50), ya = sy(a), yb = sy(b);
-    const pts = [[x0, ya], [x0 + dir * 12, ya]]; let t = 0;
-    for (let y = ya + 8; y < yb - 4; y += 8) pts.push([t++ % 2 ? x0 + dir * 12 : x0 + dir * amp, y]);
-    pts.push([x0 + dir * 12, yb], [x0, yb]);
-    coil += `<path class="d" d="M${pts.map(q => q.join(' ')).join('L')}"/>`;
+    const tw = cl.typ === 'tw', x0 = cl.side === 'R' ? hw : -hw, dir = cl.side === 'R' ? -1 : 1, ya = sy(a), yb = sy(b);
+    const amp = tw ? Math.min(w - 10, 62) : Math.min(w - 14, 50), inner = tw ? 18 : 12, step = tw ? 5 : 8;
+    const pts = [[x0, ya], [x0 + dir * inner, ya]]; let t = 0;
+    for (let y = ya + step; y < yb - step / 2; y += step) pts.push([t++ % 2 ? x0 + dir * inner : x0 + dir * amp, y]);
+    pts.push([x0 + dir * inner, yb], [x0, yb]);
+    coil += `<path class="d" d="M${pts.map(q => q.join(' ')).join('L')}"${tw ? ' style="stroke:#2e8b3a"' : ''}/>`;
+    if (tw) coil += `<text x="${x0 + dir * 9}" y="${ya - 4}" font-size="8" style="fill:#2e8b3a">WW</text><text x="${x0 + dir * 9}" y="${yb + 11}" font-size="8" style="fill:#2e8b3a">KW</text>`;
   }
   return {w, h, ports, d:`<rect class="f" x="${-hw}" y="${-hh}" width="${w}" height="${h}" rx="${Math.min(c.r ?? 18, hw)}"/>` + (st ? `<path d="${st}"/>` : '') + coil};
 }
@@ -264,15 +271,32 @@ function vertGeo(c, fbh) {
 const KHV = (x, y) => `<path class="f" d="M${x - 10} ${y - 10}H${x + 10}L${x - 10} ${y + 10}H${x + 10}Z"/><circle class="k" cx="${x}" cy="${y}" r="3"/>`;
 const HKG_BOX = '<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#f7f8fa" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100"/>' + KHV(-20, -70) + KHV(20, -70);
 const SPEICHER_UI = {kind:'sp'};
+// Kessel / Therme / Wärmepumpe mit wählbaren Anschlüssen
+function erzGeo(c, kind) {
+  const hh = 50, ports = []; let st = '', lab = '';
+  const t = (x, y, s) => `<text x="${x}" y="${y}" font-size="8">${s}</text>`;
+  if (c.hz) { ports.push([-20, -60, 'hV'], [20, -60, 'hR']); st += 'M-20-60v10M20-60v10'; lab += t(-20, -40, 'VL') + t(20, -40, 'RL'); }
+  if (c.ww) { ports.push([60, -20, 'wV'], [60, 20, 'wR']); st += 'M40-20h20M40 20h20'; lab += t(28, -17, 'SpV') + t(28, 23, 'SpR'); }
+  if (c.kombi) { ports.push([-20, 60, 'kK'], [20, 60, 'kW']); st += 'M-20 50v10M20 50v10'; lab += t(-20, 46, 'KW') + t(20, 46, 'WW'); }
+  if (c.hz2) { ports.push([-60, -20, 'h2V'], [-60, 20, 'h2R']); st += 'M-60-20h20M-60 20h20'; lab += t(-28, -17, 'VL2') + t(-28, 23, 'RL2'); }
+  let body;
+  if (kind === 'wp') body = '<rect class="f" x="-40" y="-50" width="80" height="100" rx="4"/><circle class="f" cx="0" cy="4" r="16"/><path d="M-10-6L12 4-10 14"/>';
+  else body = '<rect class="f" x="-40" y="-50" width="80" height="100" rx="' + (c.form === 'wand' ? 10 : 3) + '"/><path d="M-6 26c-14-11 0-26 4-36 11 10 16 24 9 36z"/>';
+  if (kind !== 'wp' && c.form === 'wand') body = '<path class="d" d="M-50-58V58M-50-50l-8 8M-50-34l-8 8M-50-18l-8 8M-50-2l-8 8M-50 14l-8 8M-50 30l-8 8M-50 46l-8 8M-50-30h10M-50 30h10"/>' + body;
+  else if (kind !== 'wp') body += '<path d="M-44 54H44" style="stroke-width:3"/><path class="d" d="M-34 54v4M34 54v4"/>';
+  return {w:80, h:100, ports, d:body + (st ? `<path d="${st}"/>` : '') + lab};
+}
+const ERZ_UI = {kind:'erz'};
 const SYM = {
-  kessel:{n:'Kessel', g:'erz', w:80, h:100, pre:'K', ports:[[-20,-60],[20,-60]],
-    d:'<rect class="f" x="-40" y="-50" width="80" height="100" rx="4"/><path d="M-20-60v10M20-60v10"/><path d="M-6 30c-16-12 0-30 4-42 12 12 18 28 10 42z"/>'},
-  wp:{n:'Wärmepumpe', g:'erz', w:80, h:100, pre:'WP', ports:[[-20,-60],[20,-60]],
-    d:'<rect class="f" x="-40" y="-50" width="80" height="100" rx="4"/><path d="M-20-60v10M20-60v10"/><circle class="f" cx="0" cy="6" r="18"/><path d="M-12-6L14 6-12 18"/>'},
+  kessel:{n:'Standkessel', g:'erz', pre:'K', ui:ERZ_UI, dyn:c => erzGeo(c, 'k'), cfg0:{form:'stand', hz:true, ww:false, kombi:false, hz2:false}},
+  therme:{n:'Wandtherme', g:'erz', pre:'K', ui:ERZ_UI, dyn:c => erzGeo(c, 'k'), cfg0:{form:'wand', hz:true, ww:false, kombi:false, hz2:false}},
+  wp:{n:'Wärmepumpe', g:'erz', pre:'WP', ui:ERZ_UI, dyn:c => erzGeo(c, 'wp'), cfg0:{hz:true, ww:false, kombi:false, hz2:false}},
   solar:{n:'Solarkollektor', g:'erz', w:120, h:60, pre:'SK', ports:[[-40,40],[40,40]],
     d:'<rect class="f" x="-60" y="-30" width="120" height="60"/><path class="d" d="M-50 30L-20-30M-20 30L10-30M10 30L40-30M40 30L60-10"/><path d="M-40 30v10M40 30v10"/>'},
   puffer:{n:'Pufferspeicher', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[0,3,6], R:[0,3,6], T:[], B:[], coils:[]}},
   wws:{n:'Warmwasserspeicher', g:'erz', pre:'WS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[2,5], R:[0,3,6], T:[], B:[], coils:[{side:'L', a:2, b:5}]}},
+  hyg:{n:'Hygienespeicher (Trinkwasserwendel)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:200, r:18, L:[0,4,8], R:[0,8], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}},
+  kombi:{n:'Kombispeicher (Solar + Trinkwasser)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:240, r:18, L:[0,3,6,7,10], R:[0,10], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, {side:'L', a:7, b:10, typ:'hz'}]}},
   hp:{n:'Elektro-Heizpatrone', g:'erz', w:80, h:24, pre:'EH', ports:[[-20,0]],
     d:'<rect class="f" x="-40" y="-11" width="20" height="22" rx="2"/><text y="4" x="-30" font-size="11">E</text><path class="d" d="M-20 0h8l4-6 6 12 6-12 6 12 6-12 6 12 6-12 4 6h6"/>'},
   wt:{n:'Plattenwärmetauscher', g:'erz', w:40, h:80, pre:'WT', ports:[[-40,-20],[-40,20],[40,-20],[40,20]],
@@ -346,8 +370,8 @@ function newDoc() {
   return {app:'hydraulikschema', v:1,
     meta:{projekt:'', kunde:'', ersteller:'Stefan Tappeiner', datum:new Date().toLocaleDateString('de-DE')},
     settings:{scale:0.5, fittings:true, roundUp:true, groupMode:'one'},
-    vert:{inlet:'L', dim:'DN 32', circuits:[{name:'Heizkörper', art:'u', ziel:'hk', kreise:4, dim:'DN 25'}, {name:'Fußbodenheizung', art:'m', ziel:'fbhv', kreise:6, dim:'DN 25'}]},
-    pipeDef:clone(PIPE_DEF), items:[], extra:[]};
+    vert:defaultVert(),
+    pipeDef:clone(PIPE_DEF), items:[], items2:[], extra:[]};
 }
 let doc = newDoc();
 let filePath = '';            // Pfad der geöffneten Datei (Desktop)
@@ -358,8 +382,12 @@ let tool = 'select', medium = 'vl', placing = null, view = 'schema';
 const V = {x:-200, y:-160, z:1};
 let clip = null;
 
-const byId = id => doc.items.find(i => i.id === id);
-const state = () => JSON.stringify({items:doc.items, extra:doc.extra, meta:doc.meta, settings:doc.settings, pipeDef:doc.pipeDef, vert:doc.vert});
+let sheet = 'items';                       // aktives Blatt: items = Schema, items2 = Verteilungsplan
+const IT = () => doc[sheet];
+const allItems = () => [...doc.items, ...(doc.items2 || [])];
+const SHEETS = [['items', 'Schema'], ['items2', 'Verteilungsplan']];
+const byId = id => IT().find(i => i.id === id);
+const state = () => JSON.stringify({items:doc.items, items2:doc.items2, extra:doc.extra, meta:doc.meta, settings:doc.settings, pipeDef:doc.pipeDef, vert:doc.vert});
 function resetHistory() { undoS = []; redoS = []; last = state(); updUndo(); }
 function commit() {
   const s = state();
@@ -435,10 +463,10 @@ function moveEnd(orig, end, np) {
   return normPts(p);
 }
 // Knoten: T-Stücke und Punkte
-function junctions(items = doc.items) {
+function junctions(items = IT()) {
   const portSet = new Set();
   for (const c of items) if (c.t === 'comp') for (const p of ports(c)) portSet.add(p.join(','));
-  const pipes = items.filter(i => i.t === 'pipe' && i.pts.length >= 2);
+  const pipes = items.filter(i => isReal(i) && i.pts.length >= 2);
   const m = new Map();
   const add = (pt, n, pipe, dir) => { const k = pt.join(','); const o = m.get(k) || {pt, deg:0, pipes:[], dirs:[]}; o.deg += n; o.pipes.push(pipe); if (dir) o.dirs.push(dir); m.set(k, o); };
   for (const p of pipes) {
@@ -473,7 +501,7 @@ function compSvg(c, selected) {
 function pipeSvg(p) {
   const m = MEDIA[p.m] || MEDIA.son;
   const d = 'M' + p.pts.map(q => q.join(' ')).join('L');
-  let out = `<path d="${d}" fill="none" stroke="${m.c}" stroke-width="3" stroke-linejoin="round"${m.dash ? ` stroke-dasharray="${m.dash}"` : ''}/>`;
+  let out = `<path d="${d}" fill="none" stroke="${m.c}" stroke-width="${m.deco ? 1.5 : 3}" stroke-linejoin="round"${m.dash ? ` stroke-dasharray="${m.dash}"` : ''}/>`;
   if (p.label && p.pts.length >= 2) {
     let best = 0, bi = 1;
     for (let i = 1; i < p.pts.length; i++) { const l = Math.abs(p.pts[i][0] - p.pts[i-1][0]) + Math.abs(p.pts[i][1] - p.pts[i-1][1]); if (l > best) { best = l; bi = i; } }
@@ -501,14 +529,14 @@ function render() {
   let s = `<style>${SYM_CSS}</style><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#gL)"/>`;
   // Auswahl unterlegen
   for (const id of sel) { const i = byId(id); if (i && i.t === 'pipe') s += `<path d="M${i.pts.map(q => q.join(' ')).join('L')}" fill="none" stroke="#1f4fe0" stroke-opacity=".28" stroke-width="11" stroke-linejoin="round"/>`; }
-  s += drawingSvg(doc.items, true);
+  s += drawingSvg(IT(), true);
   for (const id of sel) {
     const i = byId(id); if (!i) continue;
     if (i.t === 'comp') { const [hx, hy] = half(i); s += `<rect x="${i.x - hx - 5}" y="${i.y - hy - 5}" width="${2 * hx + 10}" height="${2 * hy + 10}" fill="none" stroke="#1f4fe0" stroke-width="${1.5 / V.z}" stroke-dasharray="${4 / V.z} ${3 / V.z}"/>`; }
     if (i.t === 'text') { const b = textBox(i); s += `<rect x="${b[0] - 4}" y="${b[1] - 4}" width="${b[2] + 8}" height="${b[3] + 8}" fill="none" stroke="#1f4fe0" stroke-width="${1.5 / V.z}" stroke-dasharray="${4 / V.z} ${3 / V.z}"/>`; }
   }
   if (sel.size === 1) { const p = byId([...sel][0]); if (p && p.t === 'pipe') for (const [k, q] of p.pts.entries()) { const r = (k === 0 || k === p.pts.length - 1 ? 5 : 4) / V.z; s += `<rect x="${q[0] - r}" y="${q[1] - r}" width="${2 * r}" height="${2 * r}" fill="#fff" stroke="#1f4fe0" stroke-width="${1.5 / V.z}"/>`; } }
-  if (tool === 'pipe' || drag?.kind === 'pend') for (const c of doc.items) if (c.t === 'comp') for (const p of ports(c)) s += `<circle cx="${p[0]}" cy="${p[1]}" r="${4 / V.z}" fill="#fff" stroke="#1f4fe0" stroke-width="${1.5 / V.z}"/>`;
+  if (tool === 'pipe' || drag?.kind === 'pend') for (const c of IT()) if (c.t === 'comp') for (const p of ports(c)) s += `<circle cx="${p[0]}" cy="${p[1]}" r="${4 / V.z}" fill="#fff" stroke="#1f4fe0" stroke-width="${1.5 / V.z}"/>`;
   s += preview;
   world.innerHTML = s;
   world.setAttribute('transform', `scale(${V.z}) translate(${-V.x} ${-V.y})`);
@@ -519,25 +547,25 @@ function textBox(t) { const sz = t.size || 14, lines = (t.text || '').split('\n'
 // ------------------------------------------------------------------ Trefferprüfung
 function hit(w) {
   const tol = 7 / V.z;
-  for (let k = doc.items.length - 1; k >= 0; k--) { const i = doc.items[k];
+  for (let k = IT().length - 1; k >= 0; k--) { const i = IT()[k];
     if (i.t === 'text') { const b = textBox(i); if (w[0] >= b[0] - 3 && w[0] <= b[0] + b[2] + 3 && w[1] >= b[1] - 3 && w[1] <= b[1] + b[3] + 3) return {item:i}; } }
-  for (let k = doc.items.length - 1; k >= 0; k--) { const i = doc.items[k];
+  for (let k = IT().length - 1; k >= 0; k--) { const i = IT()[k];
     if (i.t === 'comp') { const [hx, hy] = half(i); if (Math.abs(w[0] - i.x) <= hx + 3 && Math.abs(w[1] - i.y) <= hy + 3) return {item:i}; } }
-  for (let k = doc.items.length - 1; k >= 0; k--) { const i = doc.items[k];
+  for (let k = IT().length - 1; k >= 0; k--) { const i = IT()[k];
     if (i.t === 'pipe') for (let s = 1; s < i.pts.length; s++) if (distSeg(w, i.pts[s-1], i.pts[s]) <= tol) return {item:i, seg:s - 1}; }
   return null;
 }
 function portNear(w, excludeIds) {
   const tol = 12 / V.z; let best = null, bd = tol;
-  for (const c of doc.items) if (c.t === 'comp' && !(excludeIds && excludeIds.has(c.id))) for (const p of ports(c)) { const d = Math.hypot(p[0] - w[0], p[1] - w[1]); if (d <= bd) { bd = d; best = p; } }
+  for (const c of IT()) if (c.t === 'comp' && !(excludeIds && excludeIds.has(c.id))) for (const p of ports(c)) { const d = Math.hypot(p[0] - w[0], p[1] - w[1]); if (d <= bd) { bd = d; best = p; } }
   return best;
 }
 function snapPoint(w, excl) { return portNear(w, excl) || [snap(w[0]), snap(w[1])]; }
 function pipePointHit(pt, skipId) {
-  for (const i of doc.items) if (i.t === 'pipe' && i.id !== skipId) for (let s = 1; s < i.pts.length; s++) if (onSeg(pt, i.pts[s-1], i.pts[s], false)) return true;
+  for (const i of IT()) if (i.t === 'pipe' && i.id !== skipId) for (let s = 1; s < i.pts.length; s++) if (onSeg(pt, i.pts[s-1], i.pts[s], false)) return true;
   return false;
 }
-function isPort(pt) { for (const c of doc.items) if (c.t === 'comp') for (const p of ports(c)) if (eq(p, pt)) return true; return false; }
+function isPort(pt) { for (const c of IT()) if (c.t === 'comp') for (const p of ports(c)) if (eq(p, pt)) return true; return false; }
 
 // ------------------------------------------------------------------ Maus
 const toWorld = e => { const r = cv.getBoundingClientRect(); return [V.x + (e.clientX - r.left) / V.z, V.y + (e.clientY - r.top) / V.z]; };
@@ -547,7 +575,7 @@ function attachments(compIds) {
   const res = [];
   const pmap = [];
   for (const id of compIds) { const c = byId(id); if (c && c.t === 'comp') portsK(c).forEach(p => pmap.push({c, k:p[2], p:[p[0], p[1]]})); }
-  for (const pipe of doc.items) if (pipe.t === 'pipe' && !sel.has(pipe.id) && pipe.pts.length >= 2) {
+  for (const pipe of IT()) if (pipe.t === 'pipe' && !sel.has(pipe.id) && pipe.pts.length >= 2) {
     const ends = [0, 1].map(e => pmap.find(o => eq(o.p, e ? pipe.pts[pipe.pts.length - 1] : pipe.pts[0])));
     if (ends[0] || ends[1]) res.push({pipe, orig:clone(pipe.pts), ends});
   }
@@ -572,7 +600,7 @@ cv.addEventListener('pointerdown', e => {
   if (placing) { placeAt(w); return; }
   if (tool === 'pipe') { if (e.button === 2) { finishPipe(); return; } pipeClick(w, e); return; }
   if (e.button !== 0) return;
-  if (tool === 'text') { const t = {id:uid(), t:'text', x:snap(w[0]), y:snap(w[1]), text:'Text', size:14}; doc.items.push(t); sel = new Set([t.id]); commit(); setTool('select'); renderAll(); setTimeout(() => { const f = $('#pText'); if (f) { f.focus(); f.select(); } }, 30); return; }
+  if (tool === 'text') { const t = {id:uid(), t:'text', x:snap(w[0]), y:snap(w[1]), text:'Text', size:14}; IT().push(t); sel = new Set([t.id]); commit(); setTool('select'); renderAll(); setTimeout(() => { const f = $('#pText'); if (f) { f.focus(); f.select(); } }, 30); return; }
   // Auswahl
   if (sel.size === 1) {           // Griffe der gewählten Leitung
     const p = byId([...sel][0]);
@@ -633,7 +661,7 @@ cv.addEventListener('pointerup', e => {
   else if (d.kind === 'box' && d.ew) {
     const a = d.sw, b = d.ew, x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
     const inside = q => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
-    for (const i of doc.items) {
+    for (const i of IT()) {
       if (i.t === 'pipe' ? i.pts.every(inside) : i.t === 'comp' ? inside([i.x - half(i)[0], i.y - half(i)[1]]) && inside([i.x + half(i)[0], i.y + half(i)[1]]) : inside([i.x, i.y])) sel.add(i.id);
     }
   }
@@ -676,7 +704,7 @@ function pipeClick(w, e) {
 function finishPipe() {
   if (draw) {
     const pts = normPts(draw.pts);
-    if (pts.length >= 2) { const def = doc.pipeDef[medium] || {}; const p = {id:uid(), t:'pipe', m:medium, pts, mat:def.mat || '', dim:def.dim || '', label:'', len:null}; doc.items.push(p); sel = new Set([p.id]); commit(); }
+    if (pts.length >= 2) { const def = doc.pipeDef[medium] || {}; const p = {id:uid(), t:'pipe', m:medium, pts, mat:def.mat || '', dim:def.dim || '', label:'', len:null}; IT().push(p); sel = new Set([p.id]); commit(); }
   }
   draw = null; preview = ''; hint(tool === 'pipe' ? 'Leitung: Startpunkt anklicken (rastet an Anschlüssen ein)' : ''); renderAll();
 }
@@ -690,18 +718,18 @@ function arm(s) {
 function disarm() { placing = null; preview = ''; cv.classList.remove('place'); hint(''); renderPal(); render(); }
 function nextLabel(s) {
   const pre = SYM[s].pre; if (!pre) return '';
-  let n = 1; const used = new Set(doc.items.filter(i => i.t === 'comp').map(i => i.label));
+  let n = 1; const used = new Set(allItems().filter(i => i.t === 'comp').map(i => i.label));
   while (used.has(pre + n)) n++; return pre + n;
 }
 function addComp(s, x, y) {
   const c = {id:uid(), t:'comp', s, x:snap(x), y:snap(y), rot:0, mir:false, name:SYM[s].n, label:nextLabel(s), sub:'', dim:'', typ:'', qty:1, inList:true};
   if (SYM[s].cfg0) c.cfg = clone(SYM[s].cfg0);
-  doc.items.push(c); sel = new Set([c.id]); commit(); return c;
+  IT().push(c); sel = new Set([c.id]); commit(); return c;
 }
 function placeAt(w) { const s = placing; disarm(); addComp(s, w[0], w[1]); renderAll(); }
 
 // ------------------------------------------------------------------ Bearbeiten
-function removeItems(ids) { const s = new Set(ids); doc.items = doc.items.filter(i => !s.has(i.id)); for (const id of ids) sel.delete(id); }
+function removeItems(ids) { const s = new Set(ids); doc[sheet] = IT().filter(i => !s.has(i.id)); for (const id of ids) sel.delete(id); }
 function delSel() { if (!sel.size) return; removeItems([...sel]); commit(); renderAll(); }
 function transformSel(fn) { changeComps([...sel].map(byId).filter(i => i && i.t === 'comp'), fn); }
 function changeComps(comps, fn) {   // Bauteile ändern, angeschlossene Leitungen bleiben dran
@@ -721,7 +749,7 @@ function pasteClip(off = 40) {
     const n = clone(o); n.id = uid();
     if (n.t === 'pipe') n.pts = n.pts.map(q => [q[0] + off, q[1] + off]); else { n.x += off; n.y += off; }
     if (n.t === 'comp' && n.label && SYM[n.s].pre && new RegExp('^' + SYM[n.s].pre + '\\d+$').test(n.label)) n.label = nextLabel(n.s);
-    doc.items.push(n); ids.push(n.id);
+    IT().push(n); ids.push(n.id);
   }
   sel = new Set(ids); clip = clip.map(o => { const n = clone(o); if (n.t === 'pipe') n.pts = n.pts.map(q => [q[0] + off, q[1] + off]); else { n.x += off; n.y += off; } return n; });
   commit(); renderAll();
@@ -745,7 +773,7 @@ function bounds(items) {
   return x0 === Infinity ? null : [x0, y0, x1, y1];
 }
 function fit() {
-  const b = bounds(doc.items), r = cv.getBoundingClientRect();
+  const b = bounds(IT()), r = cv.getBoundingClientRect();
   if (!b || !r.width) { V.z = 1; V.x = -r.width / 2 || -300; V.y = -r.height / 2 || -200; render(); return; }
   const pad = 60, z = Math.min(2, Math.max(0.2, Math.min(r.width / (b[2] - b[0] + 2 * pad), r.height / (b[3] - b[1] + 2 * pad))));
   V.z = z; V.x = (b[0] + b[2]) / 2 - r.width / 2 / z; V.y = (b[1] + b[3]) / 2 - r.height / 2 / z; render();
@@ -815,7 +843,7 @@ function renderProps() {
       Leitung anklicken: Strecke ziehen = parallel verschieben, Endpunkt ziehen = neu anschließen.<br>
       <b>R</b> drehen · <b>M</b> spiegeln · <b>Entf</b> löschen · <b>Strg+D</b> duplizieren · Pfeiltasten verschieben<br>
       Mausrad zoomen · Leertaste, rechte oder mittlere Maustaste + ziehen = Ansicht verschieben</div>
-      <div class="note">${doc.items.filter(i => i.t === 'comp').length} Bauteile · ${doc.items.filter(i => i.t === 'pipe').length} Leitungen</div>`;
+      <div class="note">${IT().filter(i => i.t === 'comp').length} Bauteile · ${IT().filter(i => i.t === 'pipe').length} Leitungen</div>`;
   } else if (items.every(i => i.t === 'comp')) {
     const one = items.length === 1 ? items[0] : null, s = common(items, 's');
     h = `<div><div class="ph">${one ? 'Bauteil' : items.length + ' Bauteile'}</div><h2>${s ? esc(SYM[s].n) : 'Mehrere Bauteile'}</h2></div>
@@ -879,7 +907,7 @@ function renderProps() {
     const c = items[0], cfg = cfgOf(c), i = +f.dataset.coil, coils = clone(cfg.coils || []);
     const row = [...P.querySelectorAll(`[data-coil="${i}"]`)].reduce((o, e) => (o[e.dataset.ck] = e.value, o), {});
     if (!row.side) coils.splice(i, 1);
-    else { const a = Number(row.a), b = Number(row.b); coils[i] = {side:row.side, a:Math.min(a, b), b:Math.max(a, b)};
+    else { const a = Number(row.a), b = Number(row.b); coils[i] = {side:row.side, a:Math.min(a, b), b:Math.max(a, b), typ:row.typ || (coils[i] || {}).typ || 'hz'};
       const arr = new Set(cfg[row.side] || []); arr.add(a); arr.add(b); setCfg(c, {coils:coils.filter(Boolean), [row.side]:[...arr].sort((x, y) => x - y)}); return; }
     setCfg(c, {coils:coils.filter(Boolean)});
   }));
@@ -901,14 +929,20 @@ function cfgHtml(c) {
     const opt = (n, v) => Array.from({length:n}, (_, k) => `<option value="${k}"${k === v ? ' selected' : ''}>${k + 1}</option>`).join('');
     const coil = i => { const cl = (cfg.coils || [])[i] || {};
       return `<div class="row3"><select data-coil="${i}" data-ck="side" aria-label="Wendel ${i + 1} Seite"><option value="">Wendel ${i + 1}: keine</option><option value="L"${cl.side === 'L' ? ' selected' : ''}>Wendel ${i + 1}: links</option><option value="R"${cl.side === 'R' ? ' selected' : ''}>Wendel ${i + 1}: rechts</option></select>
-        <select data-coil="${i}" data-ck="a" aria-label="von">${opt(ns, cl.a ?? 0)}</select><select data-coil="${i}" data-ck="b" aria-label="bis">${opt(ns, cl.b ?? Math.min(ns - 1, 2))}</select></div>`; };
+        <select data-coil="${i}" data-ck="a" aria-label="von">${opt(ns, cl.a ?? 0)}</select><select data-coil="${i}" data-ck="b" aria-label="bis">${opt(ns, cl.b ?? Math.min(ns - 1, 2))}</select></div>
+        ${cl.side ? `<select data-coil="${i}" data-ck="typ" aria-label="Wendel ${i + 1} Art" style="height:30px;border:1px solid var(--line);border-radius:6px;margin-top:-2px"><option value="hz">Heizwendel (Wärmetauscher, z. B. Solar)</option><option value="tw"${cl.typ === 'tw' ? ' selected' : ''}>Trinkwasserwendel (Warmwasserbereitung)</option></select>` : ''}`; };
     h += `<div class="sec"><h3>Größe</h3><div class="row2">
       <label class="fld">Höhe<select data-cfg="h">${[80, 120, 160, 200, 240, 280, 320, 400, 480].map(v => `<option value="${v}"${v === cfg.h ? ' selected' : ''}>${v / 20} Kästchen</option>`).join('')}</select></label>
       <label class="fld">Breite<select data-cfg="w">${[40, 80, 120, 160].map(v => `<option value="${v}"${v === cfg.w ? ' selected' : ''}>${v / 20} Kästchen</option>`).join('')}</select></label></div></div>
       <div class="sec"><h3>Anschlüsse <span style="font-weight:400;color:var(--mut)">– anklicken = an/aus</span></h3>
       ${row('L', 'Links', ns)}${row('R', 'Rechts', ns)}${nt > 0 ? row('T', 'Oben', nt) + row('B', 'Unten', nt) : ''}
       <div class="note" style="padding:6px 10px">Links/rechts von oben nach unten gezählt, oben/unten von links nach rechts.</div></div>
-      <div class="sec"><h3>Wärmetauscher (Wendel) <span style="font-weight:400;color:var(--mut)">– Seite, von, bis</span></h3>${coil(0)}${coil(1)}</div>`;
+      <div class="sec"><h3>Wendeln <span style="font-weight:400;color:var(--mut)">– Seite, von, bis, Art</span></h3>${coil(0)}${coil(1)}${coil(2)}</div>`;
+  }
+  if (S.ui?.kind === 'erz') {
+    const ck = (k, t) => `<label class="chk"><input type="checkbox" data-cfg="${k}"${cfg[k] ? ' checked' : ''}>${t}</label>`;
+    h += `<div class="sec">${c.s !== 'wp' ? `<label class="fld">Bauform<select data-cfg="form"><option value="stand">Standkessel</option><option value="wand"${cfg.form === 'wand' ? ' selected' : ''}>Wandtherme (Wandgerät)</option></select></label>` : ''}
+      <h3>Anschlüsse</h3>${ck('hz', 'Heizung Vorlauf / Rücklauf (oben)')}${ck('hz2', '2. Heizkreis Vorlauf / Rücklauf (links)')}${ck('ww', 'Speicherladung Warmwasser (rechts)')}${ck('kombi', 'Kombi: Kaltwasser / Warmwasser direkt (unten)')}</div>`;
   }
   if (S.ui?.kind === 'n') {
     h += `<div class="sec"><label class="fld">${S.ui.lbl}<select data-cfg="n">${Array.from({length:S.ui.max - S.ui.min + 1}, (_, k) => k + S.ui.min).map(v => `<option${v === cfg.n ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -928,13 +962,15 @@ function cfgHtml(c) {
 // ------------------------------------------------------------------ Materialliste
 function splitParts(c) { const m = doc.settings.groupMode || 'one'; return m === 'parts' || (m === 'choose' && !!c.split); }
 function ceilHalf(v) { return doc.settings.roundUp ? Math.ceil(v * 2 - 1e-9) / 2 : Math.round(v * 10) / 10; }
+const listSheets = () => ['items', ...(doc.settings.planInList !== false ? ['items2'] : [])].map(k => doc[k] || []);
+const isReal = p => p.t === 'pipe' && !(MEDIA[p.m] || {}).deco;
 function material() {
-  const groups = [];
+  const groups = [], LI = listSheets().flat();
   for (const [g, gn] of Object.entries(GROUPS)) {
     const m = new Map();
     const addRow = (name, typ, dim, qty, ord) => { const key = [name, typ, dim].join('|');
       const r = m.get(key) || {name, typ, dim, qty:0, unit:'Stk', ord}; r.qty += qty; m.set(key, r); };
-    for (const c of doc.items) if (c.t === 'comp' && c.inList !== false && SYM[c.s].g === g) {
+    for (const c of LI) if (c.t === 'comp' && c.inList !== false && SYM[c.s].g === g) {
       const S = SYM[c.s], cfg = cfgOf(c), n = Number(c.qty) || 1, ord = SYM_ORDER.indexOf(c.s);
       if (S.parts && splitParts(c)) { S.parts(cfg).forEach(([pn, q, useDim], k) => addRow(pn, '', useDim ? c.dim || '' : '', q * n, ord + k / 100)); continue; }
       addRow((c.name || S.n) + (S.suffix ? S.suffix(cfg) : ''), c.typ || '', c.dim || '', n, ord);
@@ -943,7 +979,7 @@ function material() {
     if (rows.length) groups.push({title:gn, rows, cols:['Bezeichnung', 'Hersteller / Typ']});
   }
   const pm = new Map();
-  for (const p of doc.items) if (p.t === 'pipe') {
+  for (const p of LI) if (isReal(p)) {
     const key = (p.mat || 'Rohr') + '|' + (p.dim || '');
     const r = pm.get(key) || {name:p.mat || 'Rohr', typ:new Set(), dim:p.dim || '', qty:0, unit:'m'};
     r.qty += pipeLen(p); r.typ.add(MEDIA[p.m]?.n || ''); pm.set(key, r);
@@ -953,8 +989,8 @@ function material() {
   if (doc.settings.fittings) {
     const fm = new Map();
     const addF = (name, mat, dim, n) => { const k = name + '|' + mat + '|' + dim; const r = fm.get(k) || {name, typ:mat, dim, qty:0, unit:'Stk'}; r.qty += n; fm.set(k, r); };
-    for (const p of doc.items) if (p.t === 'pipe' && p.pts.length > 2) addF('Bogen 90°', p.mat || '', p.dim || '', p.pts.length - 2);
-    const {tees, ends2} = junctions();
+    for (const p of LI) if (isReal(p) && p.pts.length > 2) addF('Bogen 90°', p.mat || '', p.dim || '', p.pts.length - 2);
+    const J = listSheets().map(items => junctions(items)), tees = J.flatMap(j => j.tees), ends2 = J.flatMap(j => j.ends2);
     for (const o of tees) { const p = o.pipes[o.pipes.length - 1] || o.pipes[0]; addF(o.deg >= 4 ? 'Kreuzstück' : 'T-Stück', p.mat || '', p.dim || '', 1); }
     for (const o of ends2) { const [a, b] = o.dirs; const p = o.pipes[0];
       if (a[0] * b[0] + a[1] * b[1] === 0) addF('Bogen 90°', p.mat || '', p.dim || '', 1);
@@ -992,6 +1028,7 @@ function renderList() {
       <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="lScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
       <label class="chk"><input type="checkbox" id="lFit"${doc.settings.fittings ? ' checked' : ''}>Bögen und T-Stücke zählen</label>
       <label class="chk"><input type="checkbox" id="lRound"${doc.settings.roundUp ? ' checked' : ''}>Rohrlängen auf 0,5 m aufrunden</label>
+      <label class="chk"><input type="checkbox" id="lPlan"${doc.settings.planInList !== false ? ' checked' : ''}>Teile vom Verteilungsplan mitzählen</label>
       <label class="fld">Baugruppen (Heizkreisgruppen, Verteiler)<select id="lGm">${[['one', 'als 1 Position'], ['parts', 'in Einzelteile aufgelöst'], ['choose', 'je Baugruppe wählbar']].map(([k, t]) => `<option value="${k}"${(doc.settings.groupMode || 'one') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <div class="grp"><button class="btn" id="lCsv" type="button">Export CSV (Excel)</button><button class="btn pri" id="lPrint" type="button">Drucken / PDF</button></div>
     <p class="note" style="margin:0">Der Ausdruck zeigt auf Seite 1 das Schema mit Schriftfeld, danach diese Liste. Für eine PDF-Datei im Druckfenster „Microsoft Print to PDF“ bzw. „Als PDF speichern“ wählen.</p>
@@ -1006,6 +1043,7 @@ function renderList() {
   L.querySelectorAll('[data-meta]').forEach(f => { f.addEventListener('input', () => { doc.meta[f.dataset.meta] = f.value; updTitle(); }); f.addEventListener('change', () => commit()); });
   L.querySelector('#lScale').addEventListener('change', e => { const v = Number(e.target.value); if (v > 0) { doc.settings.scale = v; commit(); updStatus(); renderList(); } });
   L.querySelector('#lFit').addEventListener('change', e => { doc.settings.fittings = e.target.checked; commit(); renderList(); });
+  L.querySelector('#lPlan').addEventListener('change', e => { doc.settings.planInList = e.target.checked; commit(); renderList(); });
   L.querySelector('#lGm').addEventListener('change', e => { doc.settings.groupMode = e.target.value; commit(); renderList(); });
   L.querySelector('#lRound').addEventListener('change', e => { doc.settings.roundUp = e.target.checked; commit(); renderList(); });
   L.querySelector('#lCsv').addEventListener('click', exportCsv);
@@ -1018,81 +1056,148 @@ function allRows() {
   return out;
 }
 
-// ------------------------------------------------------------------ Verteilung (Assistent)
-const ZIEL = {hk:'Heizkörper', hkv:'Heizkörperverteiler', fbhv:'FBH-Verteiler', none:'keiner (nur Abgang)'};
-function genVert(v, left, by) {
-  const cs = v.circuits, n = Math.max(1, cs.length), P = cs.some(c => c.ziel === 'fbhv' || c.ziel === 'hkv') ? 200 : 120, bx = left + n * P / 2, out = [];
-  const mk = (s, x, y, o = {}) => { const c = {id:uid(), t:'comp', s, x, y, rot:0, mir:false, name:SYM[s].n, label:'', sub:'', dim:'', typ:'', qty:1, inList:true, gen:'vt', ...o};
+// ------------------------------------------------------------------ Verteilungsplan (Stockwerks-Assistent)
+const ZTYP = {fbhv:'FBH-Verteiler', hkv:'Heizkörperverteiler', hk:'Heizkörper'};
+const clampN = (z) => Math.max(z.typ === 'hk' ? 1 : 2, Math.min(z.typ === 'hk' ? 40 : 16, parseInt(z.n, 10) || 2));
+function defaultVert() {
+  return {inlet:'L', dim:'DN 32', heizraum:0, floors:[{name:'KG'}, {name:'EG'}, {name:'OG'}], circuits:[
+    {name:'Heizkörper', art:'u', dim:'DN 25', ziele:[{floor:2, typ:'hk', n:6, raeume:''}]},
+    {name:'Fußbodenheizung', art:'m', dim:'DN 25', ziele:[{floor:1, typ:'fbhv', n:6, raeume:'Wohnen, Essen, Küche, Bad, WC, Gang'}, {floor:2, typ:'fbhv', n:5, raeume:'Schlafen, Kind 1, Kind 2, Bad, Gang'}]}]};
+}
+function migrateVert(v) {
+  if (!v) return defaultVert();
+  if (Array.isArray(v.floors)) return v;
+  const d = defaultVert();
+  d.inlet = v.inlet || 'L'; d.dim = v.dim || d.dim;
+  d.circuits = (v.circuits || []).map(c => ({name:c.name || '', art:c.art || 'u', dim:c.dim || '', ziele:c.ziel && c.ziel !== 'none' ? [{floor:1, typ:c.ziel, n:c.ziel === 'hk' ? 4 : c.kreise || 4, raeume:''}] : []}));
+  return d;
+}
+function genPlan(v) {
+  const out = [], F = v.floors.length, hr = Math.min(v.heizraum || 0, F - 1), cs = v.circuits, n = Math.max(1, cs.length);
+  const mk = (s, x, y, o = {}) => { const c = {id:uid(), t:'comp', s, x, y, rot:0, mir:false, name:SYM[s].n, label:'', sub:'', dim:'', typ:'', qty:1, inList:true, gen:'plan', ...o};
     if (SYM[s].cfg0) c.cfg = {...clone(SYM[s].cfg0), ...(o.cfg || {})}; out.push(c); return c; };
-  const pipe = (m, pts, dim) => out.push({id:uid(), t:'pipe', m, pts, mat:(doc.pipeDef[m] || {}).mat || '', dim:dim || (doc.pipeDef[m] || {}).dim || '', label:'', len:null, gen:'vt'});
+  const pipe = (m, pts) => out.push({id:uid(), t:'pipe', m, pts, mat:(doc.pipeDef[m] || {}).mat || '', dim:(doc.pipeDef[m] || {}).dim || '', label:'', len:null, gen:'plan'});
+  const text = (x, y, t, size = 12, bold = false) => out.push({id:uid(), t:'text', x, y, text:t, size, bold, gen:'plan'});
+  let P = 120;
+  for (const c of cs) for (const z of c.ziele || []) P = Math.max(P, z.typ === 'hk' ? 240 : 2 * (20 * clampN(z) + 20) + 200);
+  P = Math.ceil(P / 40) * 40;
+  const hasHr = cs.some(c => (c.ziele || []).some(z => z.floor === hr));
+  const H = v.floors.map((f, i) => i === hr ? 460 + (hasHr ? 280 : 0) : 320);
+  const bottom = [], top = [];
+  for (let i = 0; i < F; i++) { bottom[i] = i ? top[i - 1] : 0; top[i] = bottom[i] - H[i]; }
+  const bx = n * P / 2, by = bottom[hr] - 80, xL = -260, xR = n * P + 80;
+  // Geschosse
+  for (let i = 0; i < F; i++) {
+    pipe('deko', [[xL, bottom[i]], [xR, bottom[i]]]);
+    text(xL + 6, top[i] + 34, v.floors[i].name || 'Geschoss ' + (i + 1), 20, true);
+    if (i === hr) text(xL + 6, top[i] + 56, 'Heizraum', 12);
+  }
+  pipe('deko', [[xL, top[F - 1]], [xR, top[F - 1]]]);
+  text(xL, top[F - 1] - 50, 'Heizungsverteilung – Übersicht nach Geschossen', 22, true);
+  if (doc.meta.projekt) text(xL, top[F - 1] - 22, doc.meta.projekt + (doc.meta.kunde ? ' – ' + doc.meta.kunde : ''), 13);
+  // Heizraum: Verteilerbalken + Pumpengruppen
   mk('balken', bx, by, {cfg:{n, inlet:v.inlet || 'L', p:P}, label:'VT1', dim:v.dim || ''});
+  if (v.inlet !== 'R') text(-210, by - 28, 'vom Wärmeerzeuger', 11);
   cs.forEach((c, i) => {
-    const x = bx - (n - 1) * P / 2 + P * i;
+    const x = bx - (n - 1) * P / 2 + P * i, gTop = by - 300;
     mk(c.art === 'm' ? 'hkgm' : 'hkgu', x, by - 200, {label:'HKR' + (i + 1), sub:c.name || '', dim:c.dim || ''});
     pipe('vl', [[x - 20, by - 60], [x - 20, by - 100]]); pipe('rl', [[x + 20, by - 60], [x + 20, by - 100]]);
-    if (c.ziel === 'hk') {
-      mk('hk', x, by - 380, {dim:''});
-      pipe('vl', [[x - 20, by - 300], [x - 20, by - 360]]); pipe('rl', [[x + 20, by - 300], [x + 20, by - 360]]);
-    } else if (c.ziel === 'fbhv' || c.ziel === 'hkv') {
-      const k = Math.max(2, Math.min(16, Number(c.kreise) || 4)), hw = 20 * k + 20;
-      mk(c.ziel, x + 20, by - 340 - hw - 40, {rot:3, cfg:{n:k}, label:(c.ziel === 'fbhv' ? 'FBV' : 'HKV') + (i + 1), dim:c.dim || ''});
-      pipe('vl', [[x - 20, by - 300], [x - 20, by - 340]]); pipe('rl', [[x + 20, by - 300], [x + 20, by - 340]]);
+    let vTop = gTop, rTop = gTop;
+    for (const z of [...(c.ziele || [])].sort((a, b) => a.floor - b.floor)) {
+      if (z.floor < hr || z.floor >= F) continue;
+      const k = clampN(z), fl = v.floors[z.floor].name || '', onHr = z.floor === hr;
+      if (z.typ === 'hk') {
+        const xh = x + 120, yh = onHr ? gTop - 160 : bottom[z.floor] - 160;
+        mk('hk', xh, yh, {qty:k, sub:k + ' Heizkörper · ' + fl, name:'Heizkörper'});
+        pipe('vl', [[x - 20, yh + 20], [xh - 20, yh + 20]]); pipe('rl', [[x + 20, yh + 60], [xh + 20, yh + 60], [xh + 20, yh + 20]]);
+        vTop = Math.min(vTop, yh + 20); rTop = Math.min(rTop, yh + 60);
+      } else {
+        const hw = 20 * k + 20, xd = x + 100 + hw, yd = onHr ? gTop - 120 : bottom[z.floor] - 140;
+        mk(z.typ, xd, yd, {cfg:{n:k}, label:(z.typ === 'fbhv' ? 'FBV ' : 'HKV ') + fl, sub:c.name || '', dim:c.dim || ''});
+        pipe('vl', [[x - 20, yd - 40], [x + 60, yd - 40]]); pipe('rl', [[x + 20, yd], [x + 60, yd]]);
+        vTop = Math.min(vTop, yd - 40); rTop = Math.min(rTop, yd);
+        const rooms = String(z.raeume || '').split(/[,;]/).map(r => r.trim()).filter(Boolean);
+        if (rooms.length) { const parts = rooms.map((r, j) => (j + 1) + ' ' + r), lines = [];
+          for (let j = 0; j < parts.length; j += 4) lines.push(parts.slice(j, j + 4).join('  ·  '));
+          text(xd - hw, yd + 64, lines.join('\n'), 11); }
+      }
     }
+    if (vTop < gTop) { pipe('vl', [[x - 20, gTop], [x - 20, vTop]]); pipe('rl', [[x + 20, gTop], [x + 20, rTop]]); }
   });
   return out;
 }
-function vertPreview() {
-  const items = genVert(doc.vert, 0, 0), b = bounds(items), pad = 30;
-  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau der Heizungsverteilung" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+function planPreview() {
+  const items = genPlan(doc.vert), b = bounds(items), pad = 20;
+  return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau Verteilungsplan" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
 }
-function applyVert() {
+function applyPlan() {
   const v = doc.vert; if (!v.circuits.length) { toast('Bitte mindestens einen Heizkreis eintragen.'); return; }
-  const old = doc.items.filter(i => i.gen === 'vt'), ob = old.find(i => i.s === 'balken');
-  let left, by;
-  if (ob) { const oc = cfgOf(ob); left = ob.x - oc.n * (oc.p || 120) / 2; by = ob.y; }
-  else { const b = bounds(doc.items); left = b ? snap(b[2] + 160) : 0; by = b ? snap(Math.max(b[3], b[1] + 500)) : 400; }
-  removeItems(old.map(i => i.id));
-  const items = genVert(v, left, by); doc.items.push(...items);
-  sel = new Set(items.map(i => i.id)); commit(); showView('schema'); renderAll(); fit();
-  toast(old.length ? 'Verteilung im Schema ersetzt (Strg+Z = zurück)' : 'Verteilung ins Schema übernommen');
+  const had = doc.items2.length;
+  doc.items2 = genPlan(v); vertOpen = false; sel.clear(); commit(); showView('plan'); fit();
+  toast(had ? 'Verteilungsplan neu erzeugt (Strg+Z = zurück)' : 'Verteilungsplan erzeugt');
 }
+let vertOpen = false;
 function renderVert() {
-  const v = doc.vert, hasOld = doc.items.some(i => i.gen === 'vt');
-  const opt = (o, cur) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${t}</option>`).join('');
+  const v = doc.vert, F = v.floors.length, hr = Math.min(v.heizraum || 0, F - 1);
+  const opt = (o, cur) => Object.entries(o).map(([k, t]) => `<option value="${k}"${String(k) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const floorOpts = Object.fromEntries(v.floors.map((f, i) => [i, f.name || 'Geschoss ' + (i + 1)]).filter(([i]) => i >= hr).reverse());
   let h = `<div class="lwrap"><section class="lmain">
-    <p style="margin:0 0 12px;color:var(--mut)">Heizkreise eintragen – die App zeichnet daraus den Aufbau der Heizungsverteilung: Verteilerbalken, darauf je Heizkreis eine Pumpengruppe (ungemischt oder gemischt) und darüber den Verbraucher bzw. FBH- oder Heizkörperverteiler.</p>
-    <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:5%">Nr.</th><th style="width:27%">Heizkreis</th><th style="width:17%">Pumpengruppe</th><th style="width:22%">Verbraucher</th><th style="width:10%">Kreise</th><th style="width:13%">Dimension</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>`;
+    <p style="margin:0 0 6px;color:var(--mut)">Geschosse und Heizkreise eintragen. Daraus entsteht ein eigenes Planblatt mit der Heizungsverteilung über alle Geschosse: Verteilerbalken und Pumpengruppen im Heizraum, Steigleitungen und je Geschoss die FBH- oder Heizkörperverteiler bzw. Heizkörper mit den Räumen.</p>
+    <h2 class="lh">Heizkreise</h2>`;
   v.circuits.forEach((c, i) => {
-    h += `<tr><td>HKR${i + 1}</td><td><input data-vc="${i}" data-vk="name" value="${esc(c.name)}" aria-label="Name Heizkreis ${i + 1}" placeholder="z. B. FBH EG"></td>
-      <td><select data-vc="${i}" data-vk="art" aria-label="Pumpengruppe">${opt({u:'ungemischt', m:'gemischt'}, c.art)}</select></td>
-      <td><select data-vc="${i}" data-vk="ziel" aria-label="Verbraucher">${opt(ZIEL, c.ziel)}</select></td>
-      <td>${c.ziel === 'fbhv' || c.ziel === 'hkv' ? `<input data-vc="${i}" data-vk="kreise" type="number" min="2" max="16" value="${esc(c.kreise)}" aria-label="Anzahl Kreise">` : '<span class="ph2">–</span>'}</td>
-      <td><input data-vc="${i}" data-vk="dim" value="${esc(c.dim)}" list="dlDimV" aria-label="Dimension"></td>
-      <td><button class="btn icon danger" data-vd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></td></tr>`;
+    h += `<div class="card" style="margin-bottom:12px"><div style="display:grid;grid-template-columns:60px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) 34px;gap:8px;align-items:end">
+      <b style="padding-bottom:8px">HKR${i + 1}</b>
+      <label class="fld">Heizkreis<input data-c="${i}" data-ck="name" value="${esc(c.name)}" placeholder="z. B. Fußbodenheizung"></label>
+      <label class="fld">Pumpengruppe<select data-c="${i}" data-ck="art">${opt({u:'ungemischt', m:'gemischt'}, c.art)}</select></label>
+      <label class="fld">Dimension<input data-c="${i}" data-ck="dim" value="${esc(c.dim)}" list="dlDimV"></label>
+      <button class="btn icon danger" data-cd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></div>
+      <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:18%">Geschoss</th><th style="width:22%">Verteiler / Verbraucher</th><th style="width:12%">Anzahl</th><th style="width:42%">Räume (mit Komma getrennt, in Reihenfolge der Kreise)</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
+      ${(c.ziele || []).map((z, j) => `<tr><td><select data-c="${i}" data-z="${j}" data-zk="floor" aria-label="Geschoss">${opt(floorOpts, z.floor)}</select></td>
+        <td><select data-c="${i}" data-z="${j}" data-zk="typ" aria-label="Art">${opt(ZTYP, z.typ)}</select></td>
+        <td><input data-c="${i}" data-z="${j}" data-zk="n" type="number" min="1" max="40" value="${esc(z.n)}" aria-label="${z.typ === 'hk' ? 'Anzahl Heizkörper' : 'Anzahl Kreise'}" title="${z.typ === 'hk' ? 'Anzahl Heizkörper' : 'Anzahl Kreise'}"></td>
+        <td><input data-c="${i}" data-z="${j}" data-zk="raeume" value="${esc(z.raeume)}" placeholder="${z.typ === 'hk' ? 'optional' : 'z. B. Wohnen, Küche, Bad'}" aria-label="Räume"></td>
+        <td><button class="btn icon danger" data-c="${i}" data-zd="${j}" type="button" aria-label="Zeile löschen" title="Zeile löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="ph2" style="text-align:center">Noch kein Verteiler – nur Abgang am Verteilerbalken</td></tr>'}
+      </tbody></table></div><div><button class="btn" data-za="${i}" type="button">+ Verteiler / Heizkörper</button></div></div>`;
   });
-  if (!v.circuits.length) h += '<tr><td colspan="7" class="ph2" style="text-align:center">Noch kein Heizkreis</td></tr>';
-  h += `</tbody></table></div>${dl('dlDimV', DIMS)}
-    <button class="btn" id="vAdd" type="button" style="margin-top:10px"${v.circuits.length >= 8 ? ' disabled' : ''}>+ Heizkreis</button>
-    <h2 class="lh">Vorschau</h2><div class="prev" id="vPrev">${v.circuits.length ? vertPreview() : '<div class="ph2" style="padding:30px;text-align:center">Keine Heizkreise</div>'}</div></section>
-  <aside class="lside"><div class="card"><h3>Verteilerbalken</h3>
-    <label class="fld">Anschluss Wärmeerzeuger<select id="vInlet">${opt({L:'links', R:'rechts', LR:'links und rechts'}, v.inlet)}</select></label>
-    <label class="fld">Dimension Verteilerbalken<input id="vDim" value="${esc(v.dim)}" list="dlDimV"></label></div>
-    <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">${hasOld ? 'Verteilung im Schema ersetzen' : 'Ins Schema übernehmen'}</button>
-    <p class="note" style="margin:0">${hasOld ? 'Die bereits übernommene Verteilung wird ersetzt (am gleichen Platz). Leitungen zum Wärmeerzeuger bleiben, Änderungen an den übernommenen Teilen gehen verloren. Strg+Z macht es rückgängig.' : 'Die Verteilung wird rechts neben das bestehende Schema gesetzt. Danach kannst du alles wie gewohnt verschieben, ergänzen und mit dem Wärmeerzeuger verbinden.'}</p>
-    <p class="note" style="margin:0">Alle Teile gibt es auch einzeln links in der Symbolleiste unter „Heizungsverteilung“.</p>
+  h += `${dl('dlDimV', DIMS)}<button class="btn" id="vAdd" type="button"${v.circuits.length >= 8 ? ' disabled' : ''}>+ Heizkreis</button>
+    <h2 class="lh">Vorschau</h2><div class="prev" id="vPrev">${v.circuits.length ? planPreview() : '<div class="ph2" style="padding:30px;text-align:center">Keine Heizkreise</div>'}</div></section>
+  <aside class="lside">
+    <div class="card"><h3>Geschosse <span style="font-weight:400;color:var(--mut);font-size:13px">– von oben nach unten</span></h3>
+      ${v.floors.map((f, i) => ({f, i})).reverse().map(({f, i}) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:6px"><input data-f="${i}" value="${esc(f.name)}" aria-label="Geschoss ${i + 1}" style="height:34px;border:1px solid var(--line);border-radius:7px;padding:0 10px"><button class="btn icon danger" data-fd="${i}" type="button" aria-label="Geschoss löschen" title="Geschoss löschen"${F <= 1 ? ' disabled' : ''}>✕</button></div>`).join('')}
+      <div class="grp"><button class="btn" id="fAddTop" type="button">+ Geschoss oben</button><button class="btn" id="fAddBot" type="button">+ unten</button></div>
+      <label class="fld">Heizraum liegt im<select id="vHr">${opt(Object.fromEntries(v.floors.map((f, i) => [i, f.name || 'Geschoss ' + (i + 1)]).reverse()), hr)}</select></label></div>
+    <div class="card"><h3>Verteilerbalken</h3>
+      <label class="fld">Anschluss Wärmeerzeuger<select id="vInlet">${opt({L:'links', R:'rechts', LR:'links und rechts'}, v.inlet)}</select></label>
+      <label class="fld">Dimension Verteilerbalken<input id="vDim" value="${esc(v.dim)}" list="dlDimV"></label></div>
+    <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">${doc.items2.length ? 'Verteilungsplan neu erzeugen' : 'Verteilungsplan erzeugen'}</button>
+    ${doc.items2.length ? '<button class="btn" id="vBack" type="button" style="justify-content:center">Zurück zum Plan (ohne Änderung)</button>' : ''}
+    <p class="note" style="margin:0">${doc.items2.length ? 'Neu erzeugen ersetzt das ganze Blatt „Verteilungsplan“ – Änderungen von Hand darauf gehen verloren (Strg+Z macht es rückgängig).' : 'Der Plan wird ein eigenes Blatt. Danach kannst du ihn wie das Schema bearbeiten, drucken und Teile mit Strg+C / Strg+V ins Schema kopieren.'}</p>
   </aside></div>`;
   const W = $('#vertView'); const st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
-  const upd = () => { const p = W.querySelector('#vPrev'); if (p) p.innerHTML = v.circuits.length ? vertPreview() : ''; };
-  W.querySelectorAll('[data-vc]').forEach(f => {
-    const c = v.circuits[+f.dataset.vc], k = f.dataset.vk;
-    f.addEventListener('input', () => { c[k] = k === 'kreise' ? Math.max(2, Math.min(16, parseInt(f.value, 10) || 2)) : f.value; if (f.tagName !== 'SELECT') upd(); });
-    f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); });
-  });
-  W.querySelectorAll('[data-vd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.vd, 1); commit(); renderVert(); }));
-  W.querySelector('#vAdd').addEventListener('click', () => { v.circuits.push({name:'', art:'m', ziel:'fbhv', kreise:6, dim:'DN 25'}); commit(); renderVert(); W.querySelectorAll('[data-vk="name"]')[v.circuits.length - 1]?.focus(); });
+  const upd = () => { const p = W.querySelector('#vPrev'); if (p) p.innerHTML = v.circuits.length ? planPreview() : ''; };
+  const num = new Set(['floor', 'n']);
+  W.querySelectorAll('[data-ck]').forEach(f => { const c = v.circuits[+f.dataset.c], k = f.dataset.ck;
+    f.addEventListener('input', () => { c[k] = f.value; if (f.tagName !== 'SELECT') upd(); });
+    f.addEventListener('change', () => { commit(); upd(); }); });
+  W.querySelectorAll('[data-zk]').forEach(f => { const z = v.circuits[+f.dataset.c].ziele[+f.dataset.z], k = f.dataset.zk;
+    f.addEventListener('input', () => { z[k] = num.has(k) ? Number(f.value) : f.value; if (f.tagName !== 'SELECT') upd(); });
+    f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); }); });
+  W.querySelectorAll('[data-cd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.cd, 1); commit(); renderVert(); }));
+  W.querySelectorAll('[data-zd]').forEach(b => b.addEventListener('click', () => { v.circuits[+b.dataset.c].ziele.splice(+b.dataset.zd, 1); commit(); renderVert(); }));
+  W.querySelectorAll('[data-za]').forEach(b => b.addEventListener('click', () => { const c = v.circuits[+b.dataset.za]; (c.ziele = c.ziele || []).push({floor:Math.min(F - 1, hr + 1), typ:'fbhv', n:6, raeume:''}); commit(); renderVert(); }));
+  W.querySelector('#vAdd').addEventListener('click', () => { v.circuits.push({name:'', art:'m', dim:'DN 25', ziele:[{floor:Math.min(F - 1, hr + 1), typ:'fbhv', n:6, raeume:''}]}); commit(); renderVert(); });
+  W.querySelectorAll('[data-f]').forEach(f => { f.addEventListener('input', () => { v.floors[+f.dataset.f].name = f.value; upd(); }); f.addEventListener('change', () => { commit(); renderVert(); }); });
+  const shiftFloors = (fn) => { for (const c of v.circuits) for (const z of c.ziele || []) z.floor = fn(z.floor); };
+  W.querySelectorAll('[data-fd]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.fd; v.floors.splice(i, 1);
+    for (const c of v.circuits) c.ziele = (c.ziele || []).filter(z => z.floor !== i); shiftFloors(f => f > i ? f - 1 : f);
+    if (v.heizraum > i || v.heizraum >= v.floors.length) v.heizraum = Math.max(0, v.heizraum - 1); commit(); renderVert(); }));
+  W.querySelector('#fAddTop').addEventListener('click', () => { v.floors.push({name:['KG', 'EG', 'OG', 'DG', '2. OG', '3. OG'][v.floors.length] || 'Geschoss ' + (v.floors.length + 1)}); commit(); renderVert(); });
+  W.querySelector('#fAddBot').addEventListener('click', () => { v.floors.unshift({name:'UG'}); shiftFloors(f => f + 1); v.heizraum = (v.heizraum || 0) + 1; commit(); renderVert(); });
+  W.querySelector('#vHr').addEventListener('change', e => { v.heizraum = Number(e.target.value); commit(); renderVert(); });
   W.querySelector('#vInlet').addEventListener('change', e => { v.inlet = e.target.value; commit(); upd(); });
   W.querySelector('#vDim').addEventListener('change', e => { v.dim = e.target.value; commit(); });
-  W.querySelector('#vApply').addEventListener('click', applyVert);
+  W.querySelector('#vApply').addEventListener('click', applyPlan);
+  W.querySelector('#vBack')?.addEventListener('click', () => { vertOpen = false; showView('plan'); });
 }
 
 // ------------------------------------------------------------------ Export / Druck
@@ -1113,10 +1218,16 @@ async function exportCsv() {
 }
 function download(name, txt, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 function doPrint() {
-  const b = bounds(doc.items) || [0, 0, 400, 300], pad = 30;
-  const svg = `<svg xmlns="${svgNS}" viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(doc.items, false)}</svg>`;
-  const m = doc.meta, sf = `<div class="sfeld"><div><b>Projekt</b>${esc(m.projekt) || '&nbsp;'}</div><div><b>Kunde / Ort</b>${esc(m.kunde) || '&nbsp;'}</div><div><b>Erstellt von</b>${esc(m.ersteller) || '&nbsp;'}</div><div><b>Datum</b>${esc(m.datum) || '&nbsp;'}</div></div>`;
-  const legend = [...new Set(doc.items.filter(i => i.t === 'pipe').map(i => i.m))].map(k => `<span style="margin-right:14px"><span style="display:inline-block;width:22px;height:0;border-top:2.5pt ${MEDIA[k].dash ? 'dashed' : 'solid'} ${MEDIA[k].c};vertical-align:middle;margin-right:4px"></span>${MEDIA[k].n}</span>`).join('');
+  const m = doc.meta;
+  const page = (items, title, first) => {
+    const b = bounds(items) || [0, 0, 400, 300], pad = 30, tall = (b[3] - b[1]) > (b[2] - b[0]) * 1.15;
+    const svg = `<svg xmlns="${svgNS}" viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
+    const sf = `<div class="sfeld"><div><b>Projekt</b>${esc(m.projekt) || '&nbsp;'}</div><div><b>Kunde / Ort</b>${esc(m.kunde) || '&nbsp;'}</div><div><b>Blatt</b>${esc(title)}</div><div><b>Erstellt von</b>${esc(m.ersteller) || '&nbsp;'}</div><div><b>Datum</b>${esc(m.datum) || '&nbsp;'}</div></div>`;
+    const legend = [...new Set(items.filter(i => i.t === 'pipe' && !MEDIA[i.m]?.deco).map(i => i.m))].map(k => `<span style="margin-right:14px"><span style="display:inline-block;width:22px;height:0;border-top:2.5pt ${MEDIA[k].dash ? 'dashed' : 'solid'} ${MEDIA[k].c};vertical-align:middle;margin-right:4px"></span>${MEDIA[k].n}</span>`).join('');
+    return `<div class="pp1${tall ? ' tall' : ''}${first ? '' : ' brk'}"><div style="font-size:9pt;margin-bottom:4px">${legend}</div>${svg}${sf}</div>`;
+  };
+  const pages = [page(doc.items, 'Schema', true)];
+  if (doc.items2.length) pages.push(page(doc.items2, 'Verteilungsplan', false));
   let list = '';
   const rows = allRows();
   if (rows.length) {
@@ -1127,7 +1238,7 @@ function doPrint() {
     }
     list += '</tbody></table>';
   }
-  $('#print').innerHTML = `<div class="pp1"><div style="font-size:9pt;margin-bottom:4px">${legend}</div>${svg}${sf}</div>` +
+  $('#print').innerHTML = pages.join('') +
     (rows.length ? `<div class="pp2"><h3 style="margin:0 0 4px">Materialliste</h3><div style="font-size:9pt;margin-bottom:6px">${esc(m.projekt)}${m.kunde ? ' – ' + esc(m.kunde) : ''} · ${esc(m.datum)}</div>${list}</div>` : '');
   setTimeout(() => window.print(), 50);
 }
@@ -1140,8 +1251,10 @@ function load(txt, path) {
   if (!d || !Array.isArray(d.items)) throw 'Das ist keine Hydraulikschema-Datei.';
   const n = newDoc();
   doc = {...n, ...d, meta:{...n.meta, ...(d.meta || {})}, settings:{...n.settings, ...(d.settings || {})}, pipeDef:{...n.pipeDef, ...(d.pipeDef || {})}, extra:d.extra || [], vert:d.vert || n.vert};
-  doc.items = doc.items.filter(i => i.t !== 'comp' || SYM[i.s]);
-  filePath = path || ''; sel.clear(); resetHistory(); dirty = false; updTitle(); renderAll(); fit();
+  doc.items2 = d.items2 || [];
+  for (const k of ['items', 'items2']) doc[k] = doc[k].filter(i => i.t !== 'comp' || SYM[i.s]);
+  doc.vert = migrateVert(doc.vert);
+  filePath = path || ''; sel.clear(); views.items = views.items2 = null; resetHistory(); dirty = false; updTitle(); if (view !== 'list') showView('schema'); renderAll(); fit();
 }
 function markDirty() { dirty = true; updTitle(); autosave(); }
 let asT = null;
@@ -1169,7 +1282,7 @@ let closing = null;
 const ask = () => new Promise(r => { closing = r; $('#dlg').style.display = 'flex'; $('#dlgS').focus(); });
 ['#dlgS', '#dlgN', '#dlgC'].forEach((s, i) => $(s).addEventListener('click', () => { $('#dlg').style.display = 'none'; closing && closing(['save', 'discard', 'cancel'][i]); closing = null; }));
 async function okToLeave() { if (!dirty) return true; const a = await ask(); if (a === 'cancel') return false; if (a === 'save') return await save(false); return true; }
-async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; sel.clear(); resetHistory(); dirty = false; updTitle(); renderAll(); fit(); }
+async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; sel.clear(); views.items = views.items2 = null; resetHistory(); dirty = false; updTitle(); showView('schema'); fit(); }
 async function cmdOpen() {
   if (!(await okToLeave())) return;
   try {
@@ -1182,16 +1295,23 @@ $('#bNew').addEventListener('click', cmdNew); $('#bOpen').addEventListener('clic
 $('#bSave').addEventListener('click', () => save(false)); $('#bSaveAs').addEventListener('click', () => save(true));
 $('#bUndo').addEventListener('click', undo); $('#bRedo').addEventListener('click', redo);
 $('#bCsv').addEventListener('click', exportCsv); $('#bPrint').addEventListener('click', doPrint); $('#bFit').addEventListener('click', fit);
+const views = {items:null, items2:null};
 function showView(v) {
-  view = v; $('#tSchema').classList.toggle('on', v === 'schema'); $('#tList').classList.toggle('on', v === 'list'); $('#tVert').classList.toggle('on', v === 'vert');
-  ['#pal', '#stage', '#props', '#toolbar'].forEach(s => $(s).style.display = v === 'schema' ? '' : 'none');
+  const canvasView = v === 'schema' || v === 'plan', want = v === 'plan' ? 'items2' : 'items';
+  if (canvasView && want !== sheet) { views[sheet] = {...V}; sheet = want; sel.clear(); if (views[sheet]) Object.assign(V, views[sheet]); else requestAnimationFrame(fit); }
+  if (v === 'plan' && !doc.items2.length) vertOpen = true;
+  const asst = v === 'plan' && vertOpen;
+  view = v; $('#tSchema').classList.toggle('on', v === 'schema'); $('#tList').classList.toggle('on', v === 'list'); $('#tVert').classList.toggle('on', v === 'plan');
+  ['#pal', '#stage', '#props', '#toolbar'].forEach(s => $(s).style.display = canvasView && !asst ? '' : 'none');
   $('#listView').style.display = v === 'list' ? 'block' : 'none';
-  $('#vertView').style.display = v === 'vert' ? 'block' : 'none';
-  if (v !== 'schema') { disarm(); finishPipe(); }
-  if (v === 'list') renderList(); else if (v === 'vert') renderVert(); else render();
+  $('#vertView').style.display = asst ? 'block' : 'none';
+  $('#bAsst').style.display = v === 'plan' ? '' : 'none';
+  if (!canvasView || asst) { disarm(); finishPipe(); }
+  if (v === 'list') renderList(); else if (asst) renderVert(); else renderAll();
   $('#tList').textContent = 'Materialliste (' + allRows().length + ')';
 }
-$('#tSchema').addEventListener('click', () => showView('schema')); $('#tVert').addEventListener('click', () => showView('vert')); $('#tList').addEventListener('click', () => showView('list'));
+$('#tSchema').addEventListener('click', () => showView('schema')); $('#tVert').addEventListener('click', () => showView('plan')); $('#tList').addEventListener('click', () => showView('list'));
+$('#bAsst').addEventListener('click', () => { vertOpen = true; showView('plan'); });
 
 // ------------------------------------------------------------------ Tastatur
 addEventListener('keydown', e => {
@@ -1205,8 +1325,8 @@ addEventListener('keydown', e => {
   if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
   if (ctrl && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && k === 'y') { e.preventDefault(); redo(); return; }
-  if (view !== 'schema') return;
-  if (ctrl && k === 'a') { e.preventDefault(); sel = new Set(doc.items.map(i => i.id)); renderAll(); return; }
+  if (view !== 'schema' && !(view === 'plan' && !vertOpen)) return;
+  if (ctrl && k === 'a') { e.preventDefault(); sel = new Set(IT().map(i => i.id)); renderAll(); return; }
   if (ctrl && k === 'c') { copySel(); return; }
   if (ctrl && k === 'v') { e.preventDefault(); pasteClip(); return; }
   if (ctrl && k === 'd') { e.preventDefault(); copySel(); pasteClip(); return; }
@@ -1225,7 +1345,7 @@ addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.clas
 // ------------------------------------------------------------------ Allgemein
 function toast(msg, kind = '') { const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; $('#toasts').appendChild(d); setTimeout(() => d.remove(), kind === 'err' ? 7000 : 3000); }
 function updStatus() { $('#sScale').textContent = 'Maßstab: 1 Raster = ' + fmt(doc.settings.scale, 2) + ' m'; }
-function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'vert') renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; }
+function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'plan' && vertOpen) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; }
 addEventListener('resize', () => render());
 
 // Auto-Update (wie DiCo Manager und Jahresbilanz)

@@ -9,7 +9,10 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Projekte als `.hydraulik`-Datei speichern und öffnen
 - Speicher und Weiche: Größe, Anschlüsse links/rechts/oben/unten einzeln an/aus, bis zu 2 Wärmetauscher-Wendeln; Elektro-Heizpatrone
 - Heizungsverteilung: Verteilerbalken, Heizkreisgruppen ungemischt/gemischt, FBH-Verteiler, Heizkörperverteiler
-- Reiter „Verteilung“: Heizkreise eintragen, die App zeichnet den Aufbau der Verteilung
+- Standkessel, Wandtherme, Wärmepumpe mit wählbaren Anschlüssen (Heizung, 2. Heizkreis, Speicherladung, Kombi KW/WW)
+- Wendeln als Heizwendel oder Trinkwasserwendel; Hygienespeicher und Kombispeicher als Vorlage
+- Zweites Planblatt „Verteilungsplan“ mit Stockwerks-Assistent: Geschosse, Heizraum, Heizkreise, Verteiler und Räume je Geschoss
+- Hilfslinien (z. B. Geschossdecken), zählen nicht in der Materialliste
 - Baugruppen in der Materialliste als 1 Position, in Einzelteile aufgelöst oder je Baugruppe wählbar
 
 ## Tastenkürzel
