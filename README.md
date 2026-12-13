@@ -36,3 +36,4 @@ V Auswahl · L Leitung · T Text · R drehen · M spiegeln · Entf löschen · S
 - `TAURI_SIGNING_PRIVATE_KEY` = Inhalt der Datei `hydraulikschema.key` (NICHT ins Repository hochladen)
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` wird nicht gebraucht (Schlüssel hat kein Passwort) – nicht anlegen
 - Speichern, Öffnen und Exportieren starten immer auf dem Desktop
+- Heizen und Kühlen: Leitungsarten Heiz-/Kühlwasser, Kühlwasser und Kondensat; Symbolgruppe Kühlen (Kältemaschine, Heiz-/Kühl- und Kältepuffer, Umschaltventil, Gebläsekonvektor, Kühlregister, Kühldecke, Taupunktwächter, Raumfühler, Siphon, Kondensatpumpe); Schema-Assistent mit 2-Leiter, 4-Leiter und Systemtrennung; Kältedämmung in der Materialliste

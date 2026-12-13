@@ -242,6 +242,11 @@ const fmt = (n, d = 1) => Number(n).toLocaleString('de-DE', {minimumFractionDigi
 const MEDIA = {
   vl:   {n:'Vorlauf',     c:'#d32f2f'},
   rl:   {n:'Rücklauf',    c:'#1e63d6'},
+  hkvl: {n:'Heiz-/Kühlwasser VL', c:'#d32f2f', c2:'#0e9aa7'},
+  hkrl: {n:'Heiz-/Kühlwasser RL', c:'#1e63d6', c2:'#6ccfd6'},
+  kvl:  {n:'Kühlwasser VL', c:'#0e9aa7'},
+  krl:  {n:'Kühlwasser RL', c:'#6ccfd6'},
+  kond: {n:'Kondensat',   c:'#7a8ba0', dash:'6 4'},
   kw:   {n:'Kaltwasser',  c:'#2e8b3a'},
   ww:   {n:'Warmwasser',  c:'#e0611f'},
   zirk: {n:'Zirkulation', c:'#7b3fc4', dash:'10 6'},
@@ -252,16 +257,19 @@ const MEDIA = {
 };
 const PIPE_DEF = {
   vl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'}, rl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'},
+  hkvl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'}, hkrl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'},
+  kvl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'}, krl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'}, kond:{mat:'PP-HT-Abflussrohr', dim:'DN 32'},
   kw:{mat:'Mehrschichtverbundrohr', dim:'20 × 2'}, ww:{mat:'Mehrschichtverbundrohr', dim:'20 × 2'},
   zirk:{mat:'Mehrschichtverbundrohr', dim:'16 × 2'}, gas:{mat:'Kupferrohr', dim:'22'}, sol:{mat:'Edelstahl-Wellrohr', dim:'DN 16'}, son:{mat:'Rohr', dim:''}, deko:{mat:'', dim:''},
 };
-const MATS = ['Mehrschichtverbundrohr','Kupferrohr','C-Stahlrohr (Pressfitting)','Stahlrohr verzinkt','Edelstahlrohr','Edelstahl-Wellrohr','PE-Xa-Rohr','PP-R-Rohr','PE-Rohr','Mehrschichtverbundrohr Gas','Edelstahl-Wellrohr Gas'];
+const COLD = new Set(['hkvl', 'hkrl', 'kvl', 'krl']);   // Leitungen mit Kältedämmung
+const MATS = ['PP-HT-Abflussrohr', 'Mehrschichtverbundrohr','Kupferrohr','C-Stahlrohr (Pressfitting)','Stahlrohr verzinkt','Edelstahlrohr','Edelstahl-Wellrohr','PE-Xa-Rohr','PP-R-Rohr','PE-Rohr','Mehrschichtverbundrohr Gas','Edelstahl-Wellrohr Gas'];
 const DIMS = ['16 × 2','20 × 2','26 × 3','32 × 3','40 × 3,5','50 × 4','63 × 4,5','12','15','18','22','28','35','42','DN 15','DN 20','DN 25','DN 32','DN 40','DN 50','½"','¾"','1"','1 ¼"','1 ½"','2"'];
 
 // ------------------------------------------------------------------ Symbole (lokale Koordinaten, Mitte = 0/0, Anschlüsse im 20er-Raster)
 // Klassen: f = weiß gefüllt, k = schwarz gefüllt, d = dünne Linie
 const BT = 'M-18-10L18 10V-10L-18 10Z';               // Ventilkörper (Schmetterling)
-const GROUPS = {erz:'Erzeuger & Speicher', arm:'Pumpen & Armaturen', vt:'Heizungsverteilung', ver:'Verbraucher', gas:'Gas', mess:'Messen', son:'Sonstiges'};
+const GROUPS = {erz:'Erzeuger & Speicher', arm:'Pumpen & Armaturen', vt:'Heizungsverteilung', ver:'Verbraucher', kue:'Kühlen', gas:'Gas', mess:'Messen', son:'Sonstiges'};
 // Speicher / Weiche mit frei schaltbaren Anschlüssen (Steckplätze im 20er-Raster)
 function speicherGeo(c) {
   const w = c.w, h = c.h, hw = w / 2, hh = h / 2, ns = h / 20 - 1, nt = w / 20 - 1, ports = [];
@@ -281,8 +289,11 @@ function speicherGeo(c) {
     coil += `<path class="d" d="M${pts.map(q => q.join(' ')).join('L')}"${tw ? ' style="stroke:#2e8b3a"' : ''}/>`;
     if (tw) coil += `<text x="${x0 + dir * 9}" y="${ya - 4}" font-size="8" style="fill:#2e8b3a">WW</text><text x="${x0 + dir * 9}" y="${yb + 11}" font-size="8" style="fill:#2e8b3a">KW</text>`;
   }
-  return {w, h, ports, d:`<rect class="f" x="${-hw}" y="${-hh}" width="${w}" height="${h}" rx="${Math.min(c.r ?? 18, hw)}"/>` + (st ? `<path d="${st}"/>` : '') + coil};
+  const r = Math.min(c.r ?? 18, hw), kalt = c.kalt ? `<rect x="${-hw - 5}" y="${-hh - 5}" width="${w + 10}" height="${h + 10}" rx="${r + 5}" style="stroke:#0e9aa7;stroke-width:1.4;stroke-dasharray:5 3"/>` : '';
+  return {w, h, ports, d:kalt + `<rect class="f" x="${-hw}" y="${-hh}" width="${w}" height="${h}" rx="${r}"/>` + (st ? `<path d="${st}"/>` : '') + coil + (c.kalt ? SNOW(0, 0) : '')};
 }
+// Schneeflocke = kann kühlen
+const SNOW = (x, y) => `<path d="M${x} ${y - 8}v16M${x - 7} ${y - 4}l14 8M${x - 7} ${y + 4}l14-8" style="stroke:#0e9aa7;stroke-width:1.8"/>`;
 // Verteilerbalken (Heizkreisverteiler) für n Heizkreisgruppen
 function balkenGeo(c) {
   const n = c.n, P = c.p || 120, W = n * P, hw = W / 2, ports = [];
@@ -391,19 +402,40 @@ function erzGeo(c, kind) {
   else body = '<rect class="f" x="-40" y="-50" width="80" height="100" rx="' + (c.form === 'wand' ? 10 : 3) + '"/><path d="M-6 26c-14-11 0-26 4-36 11 10 16 24 9 36z"/>';
   if (kind !== 'wp' && c.form === 'wand') body = '<path class="d" d="M-50-58V58M-50-50l-8 8M-50-34l-8 8M-50-18l-8 8M-50-2l-8 8M-50 14l-8 8M-50 30l-8 8M-50 46l-8 8M-50-30h10M-50 30h10"/>' + body;
   else if (kind !== 'wp') body += '<path d="M-44 54H44" style="stroke-width:3"/><path class="d" d="M-34 54v4M34 54v4"/>';
+  if (c.kuehl) body += SNOW(26, -36);
   return {w:80, h:100, ports, d:body + (st ? `<path d="${st}"/>` : '') + lab};
 }
 const ERZ_UI = {kind:'erz'};
 const SYM = {
   kessel:{n:'Standkessel', g:'erz', pre:'K', ui:ERZ_UI, dyn:c => erzGeo(c, 'k'), cfg0:{form:'stand', hz:true, ww:false, kombi:false, hz2:false}},
   therme:{n:'Wandtherme', g:'erz', pre:'K', ui:ERZ_UI, dyn:c => erzGeo(c, 'k'), cfg0:{form:'wand', hz:true, ww:false, kombi:false, hz2:false}},
-  wp:{n:'Wärmepumpe', g:'erz', pre:'WP', ui:ERZ_UI, dyn:c => erzGeo(c, 'wp'), cfg0:{hz:true, ww:false, kombi:false, hz2:false}},
+  wp:{n:'Wärmepumpe', g:'erz', pre:'WP', ui:ERZ_UI, dyn:c => erzGeo(c, 'wp'), cfg0:{hz:true, ww:false, kombi:false, hz2:false, kuehl:false}, suffix:c => c.kuehl ? ' reversibel (Heizen / Kühlen)' : ''},
   solar:{n:'Solarkollektor', g:'erz', pre:'SK', ui:{kind:'sol'}, dyn:solarGeo, cfg0:{bau:'flach', anz:1, fl:''},
     suffix:c => (c.bau === 'roehre' ? ' (Röhrenkollektor)' : ' (Flachkollektor)') + (c.fl ? `, ${c.fl} m²` : ''), qtyMul:c => Math.max(1, Number(c.anz) || 1)},
   puffer:{n:'Pufferspeicher', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[0,3,6], R:[0,3,6], T:[], B:[], coils:[]}},
   wws:{n:'Warmwasserspeicher', g:'erz', pre:'WS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[2,5], R:[0,3,6], T:[], B:[], coils:[{side:'L', a:2, b:5}]}},
   hyg:{n:'Hygienespeicher (Trinkwasserwendel)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:200, r:18, L:[0,4,8], R:[0,8], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}},
   kombi:{n:'Kombispeicher (Solar + Trinkwasser)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:120, h:240, r:18, L:[0,3,6,7,10], R:[0,10], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, {side:'L', a:7, b:10, typ:'hz'}]}},
+  km:{n:'Kältemaschine', g:'kue', w:80, h:100, pre:'KM', ports:[[-20,-60],[20,-60]],
+    d:'<rect class="f" x="-40" y="-50" width="80" height="100" rx="4"/><path d="M-20-60v10M20-60v10"/><path d="M0-14v28M-12-7l24 14M-12 7l24-14" style="stroke:#0e9aa7;stroke-width:2.2"/><text y="34" font-size="11">KM</text><text x="-20" y="-40" font-size="8">VL</text><text x="20" y="-40" font-size="8">RL</text>'},
+  hkpuf:{n:'Heiz-/Kühlpuffer', g:'kue', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[0,3,6], R:[0,3,6], T:[], B:[], coils:[], kalt:true}},
+  kpuf:{n:'Kältepuffer', g:'kue', pre:'KS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[0,6], R:[0,6], T:[], B:[], coils:[], kalt:true}},
+  usv:{n:'Umschaltventil Heizen/Kühlen', g:'kue', w:40, h:40, pre:'USV', ports:[[-20,0],[20,0],[0,20]],
+    d:'<path d="M-20 0h2M18 0h2"/><path class="f" d="'+BT+'"/><path class="f" d="M0 0L-10 18H10Z"/><path d="M0 18v2M0 0v-10"/><rect class="f" x="-8" y="-24" width="16" height="14"/><text y="-13" font-size="11">M</text><text x="-16" y="-14" font-size="8" style="fill:#d32f2f">H</text><text x="16" y="-14" font-size="8" style="fill:#0e9aa7">K</text>'},
+  fc:{n:'Gebläsekonvektor (Fan-Coil)', g:'kue', w:80, h:40, pre:'FC', ports:[[-20,40],[20,40],[60,20]],
+    d:'<rect class="f" x="-40" y="-20" width="80" height="40" rx="3"/><circle class="f" cx="-18" cy="0" r="11"/><path class="d" d="M-18-8v16M-26 0h16M2-10h30M2 0h30M2 10h30"/><path d="M-20 20v20M20 20v20"/><path d="M40 20h20" style="stroke:#7a8ba0;stroke-dasharray:3 2"/><text x="-27" y="34" font-size="7">VL</text><text x="29" y="34" font-size="7">RL</text>'},
+  kreg:{n:'Kühlregister (Lüftung / Klima)', g:'kue', w:80, h:60, pre:'KR', ports:[[-20,40],[20,40],[60,20]],
+    d:'<rect class="f" x="-40" y="-30" width="80" height="50" rx="2"/><path class="d" d="M-30-20l8 30 8-30 8 30 8-30 8 30 8-30 8 30"/><path d="M-20 20v20M20 20v20"/><path d="M40 20h20" style="stroke:#7a8ba0;stroke-dasharray:3 2"/><text y="-36" font-size="8" style="font-weight:400">Luft →</text>'},
+  kd:{n:'Kühldecke / Flächenkühlung', g:'kue', w:120, h:60, pre:'KD', ports:[[-40,-40],[40,-40]],
+    d:'<rect class="f" x="-60" y="-30" width="120" height="60" rx="2"/><path d="M-40-40v10M40-40v10"/><path class="d" d="M-40-30v8h88v12h-96v12h96v12h-96" style="stroke:#0e9aa7"/>'},
+  tpw:{n:'Taupunktwächter', g:'kue', w:40, h:40, pre:'TPW', ports:[],
+    d:'<circle class="f" r="16"/><path d="M0-10c-7 8-7 12 0 14 7-2 7-6 0-14z" style="fill:#6ccfd6;stroke:#0e9aa7;stroke-width:1.4"/>'},
+  rfh:{n:'Raumfühler Temperatur / Feuchte', g:'kue', w:40, h:40, pre:'RF', ports:[],
+    d:'<rect class="f" x="-18" y="-18" width="36" height="36" rx="4"/><text y="-2" font-size="10">T</text><text y="12" font-size="8">%rF</text>'},
+  siph:{n:'Kondensatablauf mit Siphon', g:'kue', w:40, h:60, pre:'', ports:[[0,-20]],
+    d:'<path d="M0-20V2a8 8 0 0 0 16 0V-6h6V26" style="stroke:#7a8ba0;stroke-width:2"/><path class="d" d="M14 26h16"/><text x="22" y="38" font-size="8" style="font-weight:400">Abfluss</text>'},
+  kpu:{n:'Kondensatpumpe', g:'kue', w:40, h:40, pre:'KP', ports:[[-20,0],[20,0]],
+    d:'<path d="M-20 0h4M16 0h4"/><rect class="f" x="-16" y="-14" width="32" height="28" rx="3"/><text y="4" font-size="10">KP</text>'},
   gz:{n:'Gaszähler', g:'gas', w:40, h:40, pre:'GZ', ports:[[-40,0],[40,0]],
     d:'<path d="M-40 0h20M20 0h20"/><rect class="f" x="-20" y="-20" width="40" height="40" rx="4"/><text y="5" font-size="14" style="font-weight:700">G</text>'},
   iso:{n:'Isolierstück (giunto dielettrico)', g:'gas', w:40, h:24, pre:'', ports:[[-20,0],[20,0]],
@@ -648,6 +680,7 @@ function pipeSvg(p, bw) {
   if (bw) m = {...m, c:m.deco ? '#777' : '#000', dash:BW_DASH[p.m] || ''};
   const d = 'M' + p.pts.map(q => q.join(' ')).join('L');
   let out = `<path d="${d}" fill="none" stroke="${m.c}" stroke-width="${m.deco ? 1.5 : 3}" stroke-linejoin="round"${m.dash ? ` stroke-dasharray="${m.dash}"` : ''}/>`;
+  if (m.c2 && !bw) out += `<path d="${d}" fill="none" stroke="${m.c2}" stroke-width="3" stroke-dasharray="8 8"/>`;
   if (p.m === 'gas' && p.verl === 'schutz') for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i - 1], b = p.pts[i];
     out += `<rect x="${Math.min(a[0], b[0]) - 7}" y="${Math.min(a[1], b[1]) - 7}" width="${Math.abs(b[0] - a[0]) + 14}" height="${Math.abs(b[1] - a[1]) + 14}" fill="none" stroke="#1b2230" stroke-width="1.3"/>`; }
   if (p.label && p.pts.length >= 2) {
@@ -1002,7 +1035,7 @@ function setTool(t) {
 function hint(t) { const h = $('#hint'); h.textContent = t; h.style.display = t ? 'block' : 'none'; }
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 function renderMedia() {
-  $('#media').innerHTML = Object.entries(MEDIA).filter(([k, m]) => !m.old || allItems().some(i => i.m === k)).map(([k, m]) => `<button class="btn${k === medium ? ' on' : ''}" data-m="${k}" type="button"><span class="sw" style="background:${m.c}"></span>${m.n}</button>`).join('');
+  $('#media').innerHTML = Object.entries(MEDIA).filter(([k, m]) => !m.old || allItems().some(i => i.m === k)).map(([k, m]) => `<button class="btn${k === medium ? ' on' : ''}" data-m="${k}" type="button"><span class="sw" style="background:${m.c2 ? `repeating-linear-gradient(90deg,${m.c} 0 5px,${m.c2} 5px 10px)` : m.c}"></span>${m.n}</button>`).join('');
   $('#media').querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => {
     medium = b.dataset.m;
     const ps = [...sel].map(byId).filter(i => i && i.t === 'pipe');
@@ -1155,13 +1188,14 @@ function cfgHtml(c) {
       <div class="sec"><h3>Anschlüsse <span style="font-weight:400;color:var(--mut)">– anklicken = an/aus</span></h3>
       ${row('L', 'Links', ns)}${row('R', 'Rechts', ns)}${nt > 0 ? row('T', 'Oben', nt) + row('B', 'Unten', nt) : ''}
       <div class="note" style="padding:6px 10px">Links/rechts von oben nach unten gezählt, oben/unten von links nach rechts.</div></div>
-      <div class="sec"><h3>Wendeln <span style="font-weight:400;color:var(--mut)">– Seite, von, bis, Art</span></h3>${coil(0)}${coil(1)}${coil(2)}</div>`;
+      <div class="sec"><h3>Wendeln <span style="font-weight:400;color:var(--mut)">– Seite, von, bis, Art</span></h3>${coil(0)}${coil(1)}${coil(2)}</div>
+      <div class="sec"><label class="chk"><input type="checkbox" data-cfg="kalt"${cfg.kalt ? ' checked' : ''}>Kältedämmung (diffusionsdicht, für Kühlbetrieb)</label></div>`;
   }
   if (S.ui?.kind === 'erz' && c.s !== 'wp') h += `<div class="sec"><label class="chk"><input type="checkbox" data-cfg="gasp"${cfg.gasp ? ' checked' : ''}>Gasanschluss (unten Mitte)</label></div>`;
   if (S.ui?.kind === 'erz') {
     const ck = (k, t) => `<label class="chk"><input type="checkbox" data-cfg="${k}"${cfg[k] ? ' checked' : ''}>${t}</label>`;
     h += `<div class="sec">${c.s !== 'wp' ? `<label class="fld">Bauform<select data-cfg="form"><option value="stand">Standkessel</option><option value="wand"${cfg.form === 'wand' ? ' selected' : ''}>Wandtherme (Wandgerät)</option></select></label>` : ''}
-      <h3>Anschlüsse</h3>${ck('hz', 'Heizung Vorlauf / Rücklauf (oben)')}${ck('hz2', '2. Heizkreis Vorlauf / Rücklauf (links)')}${ck('ww', 'Speicherladung Warmwasser (rechts)')}${ck('kombi', 'Kombi: Kaltwasser / Warmwasser direkt (unten)')}</div>`;
+      ${c.s === 'wp' ? ck('kuehl', 'kann kühlen (reversibel)') : ''}<h3>Anschlüsse</h3>${ck('hz', 'Heizung Vorlauf / Rücklauf (oben)')}${ck('hz2', '2. Heizkreis Vorlauf / Rücklauf (links)')}${ck('ww', 'Speicherladung Warmwasser (rechts)')}${ck('kombi', 'Kombi: Kaltwasser / Warmwasser direkt (unten)')}</div>`;
   }
   if (S.ui?.kind === 'sol') {
     h += `<div class="sec"><label class="fld">Bauart<select data-cfg="bau"><option value="flach">Flachkollektor</option><option value="roehre"${cfg.bau === 'roehre' ? ' selected' : ''}>Röhrenkollektor</option></select></label>
@@ -1245,6 +1279,12 @@ function material() {
   }
   const prow = [...pm.values()].map(r => ({...r, typ:[...r.typ].filter(Boolean).join(', '), qty:ceilHalf(r.qty), dec:1})).sort((a, b) => a.name.localeCompare(b.name) || a.dim.localeCompare(b.dim, 'de', {numeric:true}));
   if (prow.length) groups.push({title:'Rohre', note:'Länge aus dem Plan (Maßstab) oder von Hand', rows:prow, cols:['Rohrart', 'Leitungen']});
+  if (doc.settings.kaelte !== false) {   // Kältedämmung für Heiz-/Kühl- und Kühlleitungen
+    const dm = new Map();
+    for (const p of LI) if (isReal(p) && COLD.has(p.m)) { const k = (p.mat || '') + '|' + (p.dim || ''); const r = dm.get(k) || {name:'Kältedämmung Kautschuk, diffusionsdicht', typ:p.mat || '', dim:p.dim || '', qty:0, unit:'m'}; r.qty += pipeLen(p); dm.set(k, r); }
+    const drow = [...dm.values()].map(r => ({...r, qty:ceilHalf(r.qty), dec:1})).sort((a, b) => a.dim.localeCompare(b.dim, 'de', {numeric:true}));
+    if (drow.length) groups.push({title:'Dämmung', note:'für Heiz-/Kühl- und Kühlleitungen, gleiche Länge wie die Leitung', rows:drow, cols:['Bezeichnung', 'für Rohr']});
+  }
   if (doc.settings.fittings) {
     const fm = new Map();
     const addF = (name, mat, dim, n) => { const k = name + '|' + mat + '|' + dim; const r = fm.get(k) || {name, typ:mat, dim, qty:0, unit:'Stk'}; r.qty += n; fm.set(k, r); };
@@ -1288,6 +1328,7 @@ function renderList() {
     <div class="card"><h3>Berechnung</h3>
       <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="lScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
       <label class="chk"><input type="checkbox" id="lFit"${doc.settings.fittings ? ' checked' : ''}>Bögen und T-Stücke zählen</label>
+      <label class="chk"><input type="checkbox" id="lKalt"${doc.settings.kaelte !== false ? ' checked' : ''}>Kältedämmung für Kühlleitungen dazurechnen</label>
       <label class="chk"><input type="checkbox" id="lRound"${doc.settings.roundUp ? ' checked' : ''}>Rohrlängen auf 0,5 m aufrunden</label>
       <label class="fld">Teile vom Verteilungsplan<select id="lPlan">${[['auto', 'mitzählen, gleiche Teile wie im Schema nur 1×'], ['add', 'immer dazuzählen'], ['off', 'nicht mitzählen']].map(([k, t]) => `<option value="${k}"${planMode() === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="fld">Baugruppen (Heizkreisgruppen, Verteiler)<select id="lGm">${[['one', 'als 1 Position'], ['parts', 'in Einzelteile aufgelöst'], ['choose', 'je Baugruppe wählbar']].map(([k, t]) => `<option value="${k}"${(doc.settings.groupMode || 'one') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
@@ -1304,6 +1345,7 @@ function renderList() {
   L.querySelectorAll('[data-meta]').forEach(f => { f.addEventListener('input', () => { doc.meta[f.dataset.meta] = f.value; updTitle(); }); f.addEventListener('change', () => commit()); });
   L.querySelector('#lScale').addEventListener('change', e => { const v = Number(e.target.value); if (v > 0) { doc.settings.scale = v; commit(); updStatus(); renderList(); } });
   L.querySelector('#lFit').addEventListener('change', e => { doc.settings.fittings = e.target.checked; commit(); renderList(); });
+  L.querySelector('#lKalt').addEventListener('change', e => { doc.settings.kaelte = e.target.checked; commit(); renderList(); });
   L.querySelector('#lPlan').addEventListener('change', e => { doc.settings.planMode = e.target.value; delete doc.settings.planInList; commit(); renderList(); });
   L.querySelector('#lGm').addEventListener('change', e => { doc.settings.groupMode = e.target.value; commit(); renderList(); });
   L.querySelector('#lRound').addEventListener('change', e => { doc.settings.roundUp = e.target.checked; commit(); renderList(); });
@@ -1318,8 +1360,9 @@ function allRows() {
 }
 
 // ------------------------------------------------------------------ Verteilungsplan (Stockwerks-Assistent)
-const ZTYP = {fbhv:'FBH-Verteiler', hkv:'Heizkörperverteiler', hk:'Heizkörper'};
-const clampN = (z) => Math.max(z.typ === 'hk' ? 1 : 2, Math.min(z.typ === 'hk' ? 40 : 16, parseInt(z.n, 10) || 2));
+const ZTYP = {fbhv:'FBH-Verteiler', hkv:'Heizkörperverteiler', hk:'Heizkörper', fc:'Gebläsekonvektoren'};
+const einzeln = z => z.typ === 'hk' || z.typ === 'fc';
+const clampN = (z) => Math.max(einzeln(z) ? 1 : 2, Math.min(einzeln(z) ? 40 : 16, parseInt(z.n, 10) || 2));
 function defaultVert() {
   return {inlet:'L', dim:'DN 32', heizraum:0, floors:[{name:'KG'}, {name:'EG'}, {name:'OG'}], circuits:[
     {name:'Heizkörper', art:'u', dim:'DN 25', ziele:[{floor:2, typ:'hk', n:6, raeume:''}]},
@@ -1348,7 +1391,7 @@ function genPlan(v, opt = {}) {
   const pipe = (m, pts) => out.push({id:uid(), t:'pipe', m, pts, mat:(doc.pipeDef[m] || {}).mat || '', dim:(doc.pipeDef[m] || {}).dim || '', label:'', len:null, gen:'plan'});
   const text = (x, y, t, size = 12, bold = false) => out.push({id:uid(), t:'text', x, y, text:t, size, bold, gen:'plan'});
   let P = 120;
-  for (const c of cs) for (const z of c.ziele || []) P = Math.max(P, z.typ === 'hk' ? (z.wmz ? 280 : 240) : 2 * (20 * clampN(z) + 20) + 200 + (z.wmz ? 60 : 0));
+  for (const c of cs) for (const z of c.ziele || []) P = Math.max(P, z.typ === 'fc' ? (z.wmz ? 360 : 320) : z.typ === 'hk' ? (z.wmz ? 280 : 240) : 2 * (20 * clampN(z) + 20) + 200 + (z.wmz ? 60 : 0));
   P = Math.ceil(P / 40) * 40;
   const H = opt.H || heatH(v);
   const bottom = [], top = [];
@@ -1368,26 +1411,29 @@ function genPlan(v, opt = {}) {
   mk('balken', bx, by, {cfg:{n, inlet:v.inlet || 'L', p:P}, label:'VT1', dim:v.dim || ''});
   if (v.inlet !== 'R') text(-210, by - 28, 'vom Wärmeerzeuger', 11);
   cs.forEach((c, i) => {
-    const x = bx - (n - 1) * P / 2 + P * i, gTop = by - 300;
-    mk(c.art === 'm' ? 'hkgm' : 'hkgu', x, by - 200, {label:'HKR' + (i + 1), sub:c.name || '', dim:c.dim || ''});
-    pipe('vl', [[x - 20, by - 60], [x - 20, by - 100]]); pipe('rl', [[x + 20, by - 60], [x + 20, by - 100]]);
+    const x = bx - (n - 1) * P / 2 + P * i, gTop = by - 300, vm = c.kuehl ? 'hkvl' : 'vl', rm = c.kuehl ? 'hkrl' : 'rl';
+    mk(c.art === 'm' ? 'hkgm' : 'hkgu', x, by - 200, {label:'HKR' + (i + 1), sub:(c.name || '') + (c.kuehl ? ' (Heizen / Kühlen)' : ''), dim:c.dim || ''});
+    pipe(vm, [[x - 20, by - 60], [x - 20, by - 100]]); pipe(rm, [[x + 20, by - 60], [x + 20, by - 100]]);
     let vTop = gTop, rTop = gTop;
     for (const z of [...(c.ziele || [])].sort((a, b) => a.floor - b.floor)) {
       if (z.floor < hr || z.floor >= F) continue;
       const k = clampN(z), fl = v.floors[z.floor].name || '', onHr = z.floor === hr;
-      if (z.typ === 'hk') {
+      if (einzeln(z)) {
         const xh = x + (z.wmz ? 160 : 120), yh = onHr ? gTop - 160 : bottom[z.floor] - 160;
-        mk('hk', xh, yh, {qty:k, sub:k + ' Heizkörper · ' + fl, name:'Heizkörper'});
-        if (z.wmz) { pipe('vl', [[x - 20, yh + 20], [x + 40, yh + 20]]); mk('wmz', x + 60, yh + 20, {label:'WMZ ' + fl, sub:c.name || ''}); pipe('vl', [[x + 80, yh + 20], [xh - 20, yh + 20]]); }
-        else pipe('vl', [[x - 20, yh + 20], [xh - 20, yh + 20]]);
-        pipe('rl', [[x + 20, yh + 60], [xh + 20, yh + 60], [xh + 20, yh + 20]]);
+        if (z.typ === 'fc') { mk('fc', xh, yh - 20, {qty:k, sub:k + ' Gebläsekonvektoren · ' + fl, name:'Gebläsekonvektor (Fan-Coil)'});
+          if (c.kuehl) { pipe('kond', [[xh + 60, yh], [xh + 100, yh], [xh + 100, yh + 20]]); mk('siph', xh + 100, yh + 40, {sub:'je Gerät'}); } }
+        else mk('hk', xh, yh, {qty:k, sub:k + ' Heizkörper · ' + fl, name:'Heizkörper'});
+        if (z.wmz) { pipe(vm, [[x - 20, yh + 20], [x + 40, yh + 20]]); mk('wmz', x + 60, yh + 20, {label:'WMZ ' + fl, sub:c.name || ''}); pipe(vm, [[x + 80, yh + 20], [xh - 20, yh + 20]]); }
+        else pipe(vm, [[x - 20, yh + 20], [xh - 20, yh + 20]]);
+        pipe(rm, [[x + 20, yh + 60], [xh + 20, yh + 60], [xh + 20, yh + 20]]);
         vTop = Math.min(vTop, yh + 20); rTop = Math.min(rTop, yh + 60);
       } else {
         const sh = z.wmz ? 60 : 0, hw = 20 * k + 20, xd = x + 100 + hw + sh, yd = onHr ? gTop - 120 : bottom[z.floor] - 140;
         mk(z.typ, xd, yd, {cfg:{n:k}, label:(z.typ === 'fbhv' ? 'FBV ' : 'HKV ') + fl, sub:c.name || '', dim:c.dim || ''});
-        if (z.wmz) { pipe('vl', [[x - 20, yd - 40], [x + 60, yd - 40]]); mk('wmz', x + 80, yd - 40, {label:'WMZ ' + fl, sub:''}); pipe('vl', [[x + 100, yd - 40], [x + 120, yd - 40]]); }
-        else pipe('vl', [[x - 20, yd - 40], [x + 60 + sh, yd - 40]]);
-        pipe('rl', [[x + 20, yd], [x + 60 + sh, yd]]);
+        if (c.kuehl && z.typ === 'fbhv') mk('tpw', xd + hw - 20, yd - 100, {label:'TPW', sub:fl});
+        if (z.wmz) { pipe(vm, [[x - 20, yd - 40], [x + 60, yd - 40]]); mk('wmz', x + 80, yd - 40, {label:'WMZ ' + fl, sub:''}); pipe(vm, [[x + 100, yd - 40], [x + 120, yd - 40]]); }
+        else pipe(vm, [[x - 20, yd - 40], [x + 60 + sh, yd - 40]]);
+        pipe(rm, [[x + 20, yd], [x + 60 + sh, yd]]);
         vTop = Math.min(vTop, yd - 40); rTop = Math.min(rTop, yd);
         const rooms = String(z.raeume || '').split(/[,;]/).map(r => r.trim()).filter(Boolean);
         if (rooms.length) { const parts = rooms.map((r, j) => (j + 1) + ' ' + r), lines = [];
@@ -1395,7 +1441,7 @@ function genPlan(v, opt = {}) {
           text(xd - hw, yd + 64, lines.join('\n'), 11); }
       }
     }
-    if (vTop < gTop) { pipe('vl', [[x - 20, gTop], [x - 20, vTop]]); pipe('rl', [[x + 20, gTop], [x + 20, rTop]]); }
+    if (vTop < gTop) { pipe(vm, [[x - 20, gTop], [x - 20, vTop]]); pipe(rm, [[x + 20, gTop], [x + 20, rTop]]); }
   });
   return out;
 }
@@ -1591,17 +1637,18 @@ function renderVert() {
     <div class="grp" style="margin-bottom:12px"><button class="btn${vertTab === 'heat' ? ' on' : ''}" data-vt="heat" type="button"><span class="sw" style="background:#d32f2f"></span>Heizung</button><button class="btn${vertTab === 'water' ? ' on' : ''}" data-vt="water" type="button"><span class="sw" style="background:#2e8b3a"></span>Wasser</button><button class="btn${vertTab === 'gas' ? ' on' : ''}" data-vt="gas" type="button"><span class="sw" style="background:#d4a400"></span>Gas</button></div>`;
   if (vertTab === 'heat') {
     v.circuits.forEach((c, i) => {
-      h += `<div class="card" style="margin-bottom:12px"><div style="display:grid;grid-template-columns:60px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) 34px;gap:8px;align-items:end">
+      h += `<div class="card" style="margin-bottom:12px"><div style="display:grid;grid-template-columns:60px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto 34px;gap:8px;align-items:end">
         <b style="padding-bottom:8px">HKR${i + 1}</b>
         <label class="fld">Heizkreis<input data-c="${i}" data-ck="name" value="${esc(c.name)}" placeholder="z. B. Fußbodenheizung"></label>
         <label class="fld">Pumpengruppe<select data-c="${i}" data-ck="art">${opt({u:'ungemischt', m:'gemischt'}, c.art)}</select></label>
         <label class="fld">Dimension<input data-c="${i}" data-ck="dim" value="${esc(c.dim)}" list="dlDimV"></label>
+        <label class="chk" style="padding-bottom:8px" title="Heiz-/Kühlwasser im 2-Leiter-System"><input type="checkbox" data-ckb="${i}"${c.kuehl ? ' checked' : ''}>kühlt mit</label>
         <button class="btn icon danger" data-cd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></div>
         <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:15%">Geschoss</th><th style="width:20%">Verteiler / Verbraucher</th><th style="width:10%">Anzahl</th><th style="width:37%">Räume (mit Komma getrennt)</th><th style="width:12%">Kalorienzähler</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
         ${(c.ziele || []).map((z, j) => `<tr><td><select data-c="${i}" data-z="${j}" data-zk="floor" aria-label="Geschoss">${opt(floorsFrom(hr), z.floor)}</select></td>
           <td><select data-c="${i}" data-z="${j}" data-zk="typ" aria-label="Art">${opt(ZTYP, z.typ)}</select></td>
           <td><input data-c="${i}" data-z="${j}" data-zk="n" type="number" min="1" max="40" value="${esc(z.n)}" aria-label="Anzahl"></td>
-          <td><input data-c="${i}" data-z="${j}" data-zk="raeume" value="${esc(z.raeume)}" placeholder="${z.typ === 'hk' ? 'optional' : 'z. B. Wohnen, Küche, Bad'}" aria-label="Räume"></td>
+          <td><input data-c="${i}" data-z="${j}" data-zk="raeume" value="${esc(z.raeume)}" placeholder="${einzeln(z) ? 'optional' : 'z. B. Wohnen, Küche, Bad'}" aria-label="Räume"></td>
           <td style="text-align:center"><input type="checkbox" data-c="${i}" data-z="${j}" data-zk="wmz"${z.wmz ? ' checked' : ''} aria-label="Kalorienzähler" style="width:18px;height:18px"></td>
           <td><button class="btn icon danger" data-c="${i}" data-zd="${j}" type="button" aria-label="Zeile löschen" title="Zeile löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="ph2" style="text-align:center">Noch kein Verteiler</td></tr>'}
         </tbody></table></div><div><button class="btn" data-za="${i}" type="button">+ Verteiler / Heizkörper</button></div></div>`;
@@ -1679,6 +1726,7 @@ function renderVert() {
     if (f.type === 'checkbox') { f.addEventListener('change', () => { z[k] = f.checked; commit(); upd(); }); return; }
     f.addEventListener('input', () => { z[k] = num.has(k) ? Number(f.value) : f.value; if (f.tagName !== 'SELECT') upd(); });
     f.addEventListener('change', () => { commit(); if (f.tagName === 'SELECT') renderVert(); else upd(); }); });
+  W.querySelectorAll('[data-ckb]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckb].kuehl = f.checked; commit(); upd(); }));
   W.querySelectorAll('[data-cd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.cd, 1); commit(); renderVert(); }));
   W.querySelectorAll('[data-zd]').forEach(b => b.addEventListener('click', () => { v.circuits[+b.dataset.c].ziele.splice(+b.dataset.zd, 1); commit(); renderVert(); }));
   W.querySelectorAll('[data-za]').forEach(b => b.addEventListener('click', () => { const c = v.circuits[+b.dataset.za]; (c.ziele = c.ziele || []).push({floor:Math.min(F - 1, hr + 1), typ:'fbhv', n:6, raeume:'', wmz:false}); commit(); renderVert(); }));
@@ -1739,11 +1787,15 @@ async function exportCsv() {
 function download(name, txt, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 // ------------------------------------------------------------------ Schema-Assistent und Vorlagen
 const SA_ERZ = {therme:'Gastherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', hybrid:'Hybrid (Wärmepumpe + Gas)', holz:'Holzkessel', pellet:'Pelletkessel', de:'Elektro-Durchlauferhitzer (nur Warmwasser)'};
+const SA_BET = {heiz:'nur Heizen', '2l':'Heizen + Kühlen, 2-Leiter (umschaltbar)', '4l':'Heizen + Kühlen, 4-Leiter (getrennt)'};
+const SA_ZIEL = {hk:'Heizkörper', fbh:'Fußbodenheizung', fc:'Gebläsekonvektoren', kd:'Kühldecke / Flächenkühlung', kreg:'Kühlregister (Lüftung / Klima)'};
 const SA_SP = {none:'kein Speicher', wws:'WW-Speicher', puffer_wws:'Puffer + WW-Speicher', hyg:'Hygienespeicher', kombi:'Kombispeicher'};
 const SA_STD = [
   {name:'Gastherme + WW-Speicher + 1 Heizkreis', cfg:{erz:'therme', speicher:'wws', hk:[{art:'u', ziel:'hk'}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
   {name:'Wärmepumpe + Puffer + FBH', cfg:{erz:'wp', speicher:'puffer_wws', hk:[{art:'u', ziel:'fbh'}], solar:false, hp:true, sich:true, zirk:false, wwm:false, ha:true}},
   {name:'Hybrid: Wärmepumpe + Gaskessel', cfg:{erz:'hybrid', gasArt:'therme', speicher:'puffer_wws', hk:[{art:'m', ziel:'fbh'}], solar:false, hp:false, sich:true, zirk:false, wwm:false, ha:true}},
+  {name:'Wärmepumpe reversibel + Heiz-/Kühlpuffer + FBH + Fan-Coils (2-Leiter)', cfg:{erz:'wp', betrieb:'2l', kaelte:'wp', speicher:'puffer_wws', hk:[{art:'m', ziel:'fbh', kuehl:true}, {art:'u', ziel:'fc', n:3, kuehl:true}, {art:'u', ziel:'hk', kuehl:false}], solar:false, hp:false, sich:true, zirk:false, wwm:false, ha:true}},
+  {name:'4-Leiter: Gastherme heizt, Kältemaschine kühlt', cfg:{erz:'therme', betrieb:'4l', kaelte:'km', kspeicher:'kpuf', trenn:true, speicher:'wws', hk:[{art:'m', ziel:'fbh'}, {art:'u', ziel:'fc', n:3, kuehl:true}, {art:'u', ziel:'kreg', kuehl:true}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
   {name:'Holzkessel + Puffer + Rücklaufanhebung + 2 HK', cfg:{erz:'holz', speicher:'puffer_wws', hk:[{art:'u', ziel:'hk'}, {art:'m', ziel:'fbh'}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
   {name:'Solar + Kombispeicher + Gaskessel', cfg:{erz:'kessel', speicher:'kombi', hk:[{art:'m', ziel:'fbh'}], solar:true, hp:false, sich:true, zirk:false, wwm:true, ha:true}},
   {name:'Elektro-Durchlauferhitzer', cfg:{erz:'de', speicher:'none', hk:[], solar:false, hp:false, sich:false, zirk:false, wwm:false, ha:true}},
@@ -1768,74 +1820,147 @@ function genSchema(c) {
     else { P('kw', [[-20, 60], [-20, 200], [200, 200]]); T(206, 204, 'Kaltwasser', 11); }
     return out;
   }
+  const bet = c.betrieb || 'heiz', two = bet === '2l', four = bet === '4l', cool = two || four;
+  const kWP = cool && c.kaelte !== 'km' && (c.erz === 'wp' || c.erz === 'hybrid');   // Kälte aus der reversiblen Wärmepumpe
+  const kKM = cool && !kWP;                                                            // eigene Kältemaschine
+  const VM = two ? 'hkvl' : 'vl', RM = two ? 'hkrl' : 'rl';
+  const speicher = two && (c.speicher === 'hyg' || c.speicher === 'kombi') ? 'puffer_wws' : c.speicher;
+  const solar = c.solar && !two, twoWW = two && (speicher === 'wws' || speicher === 'puffer_wws');
   const rla = c.erz === 'holz' || c.erz === 'pellet';
   const B = rla ? -340 : -260;                       // Vorlauf-Sammelleitung, Rücklauf bei B + 40
   const ename = {therme:'Gas-Brennwerttherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', holz:'Holzvergaserkessel', pellet:'Pelletkessel'}[c.erz];
   const esym = c.erz === 'therme' ? 'therme' : c.erz === 'wp' ? 'wp' : 'kessel';
-  const comboTherme = c.erz === 'therme' && c.speicher === 'none';
+  const comboTherme = c.erz === 'therme' && speicher === 'none';
+  const gcfg = {hz:true, ww:twoWW, kuehl:kWP, hz2:four && kWP};
+  // weitere Erzeuger parallel links neben dem Haupterzeuger
+  let prev = 0, ex = 0;
+  const parallel = (s, o) => { const xk = -160 * (++ex); mk(s, xk, 0, o);
+    P(VM, [[xk - 20, -60], [xk - 20, B], [prev - 20, B]]); P(RM, [[xk + 20, -60], [xk + 20, B + 40], [prev + 20, B + 40]]); prev = xk; };
   if (c.erz === 'hybrid') {   // Wärmepumpe + Gaskessel parallel an Vor-/Rücklauf, Puffer als Trennung
     const g = c.gasArt === 'kessel' ? 'kessel' : 'therme';
-    mk('wp', 0, 0, {label:'WP1', name:'Wärmepumpe', cfg:{hz:true}});
-    mk(g, -160, 0, {label:'K1', name:g === 'kessel' ? 'Gas-Brennwert-Standkessel' : 'Gas-Brennwerttherme', cfg:{hz:true, gasp:true}});
-    P('vl', [[-180, -60], [-180, B], [-20, B]]); P('rl', [[-140, -60], [-140, B + 40], [20, B + 40]]);
-  } else
-  mk(esym, 0, 0, {label:'K1', name:ename, cfg:{hz:true, gasp:c.erz === 'therme' || c.erz === 'kessel', kombi:comboTherme}});
-  if (rla) { mk('rla', 0, -180, {label:'RLA'}); P('vl', [[-20, -280], [-20, B]]); P('rl', [[20, -280], [20, B + 40]]); }
-  else { P('vl', [[-20, -60], [-20, B]]); P('rl', [[20, -60], [20, B + 40]]); }
-  let busEnd = 160, vEnd = -20, rEnd = 20;
-  // Heizkreise
-  c.hk.forEach((h, i) => {
-    const x = 240 + i * 200; busEnd = Math.max(busEnd, x + 40); vEnd = Math.max(vEnd, x - 20); rEnd = Math.max(rEnd, x + 20);
-    mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, B - 140, {label:'HKR' + (i + 1)});
-    P('vl', [[x - 20, B - 40], [x - 20, B]]); P('rl', [[x + 20, B - 40], [x + 20, B + 40]]);
-    if (h.ziel === 'fbh') { mk('fbh', x, B - 320, {rot:2, mir:true, label:'FBH' + (i + 1)});
-      P('vl', [[x - 20, B - 240], [x - 20, B - 260], [x - 40, B - 260], [x - 40, B - 280]]); P('rl', [[x + 20, B - 240], [x + 20, B - 260], [x + 40, B - 260], [x + 40, B - 280]]); }
-    else { mk('hk', x, B - 280, {label:'HK' + (i + 1)}); P('vl', [[x - 20, B - 240], [x - 20, B - 260]]); P('rl', [[x + 20, B - 240], [x + 20, B - 260]]); }
-  });
+    mk('wp', 0, 0, {label:'WP1', name:'Wärmepumpe', cfg:gcfg});
+    parallel(g, {label:'K1', name:g === 'kessel' ? 'Gas-Brennwert-Standkessel' : 'Gas-Brennwerttherme', cfg:{hz:true, gasp:true}});
+  } else mk(esym, 0, 0, {label:esym === 'wp' ? 'WP1' : 'K1', name:ename, cfg:{...gcfg, gasp:c.erz === 'therme' || c.erz === 'kessel', kombi:comboTherme}});
+  if (two && kKM) parallel('km', {label:'KM1'});
+  const SX = -160 * ex;   // Solar weiter links, wenn mehrere Erzeuger
+  if (rla) { mk('rla', 0, -180, {label:'RLA'}); P(VM, [[-20, -60], [-20, -80]]); P(RM, [[20, -60], [20, -80]]); P(VM, [[-20, -280], [-20, B]]); P(RM, [[20, -280], [20, B + 40]]); }
+  else { P(VM, [[-20, -60], [-20, B]]); P(RM, [[20, -60], [20, B + 40]]); }
+  // Systemtrennung mit Wärmetauscher (Primär links, Sekundär rechts mit eigener Pumpe)
+  const trennung = (Y, vm, rm, xs) => {
+    P(vm, [[xs.v, Y], [60, Y]]); P(rm, [[xs.r, Y + 40], [60, Y + 40]]);
+    mk('wt', 100, Y + 20, {label:'WT', name:'Plattenwärmetauscher (Systemtrennung)'});
+    P(rm, [[40, Y + 40], [40, Y + 60]]); mk('mag', 40, Y + 80, {rot:2, label:'AG prim.'});
+    P(vm, [[140, Y], [160, Y]]); mk('pumpe', 180, Y, {label:'P sek.'});
+    T(100, Y - 34, 'Systemtrennung', 10); return {v:200, r:140, ox:200};
+  };
+  // Heiz-/Kühlkreise über der Sammelleitung Y; gibt Leitungsenden zurück
+  const kreise = (list, Y, x0, mode) => {   // mode: 'h' nur Heizen, '2' 2-Leiter, 'k' Kältekreis (4-Leiter)
+    let x = x0, vE = -1e9, rE = -1e9;
+    for (const h of list) {
+      const i = c.hk.indexOf(h), kalt = mode === 'k' || (mode === '2' && h.kuehl);
+      const vm = mode === 'k' ? 'kvl' : kalt ? 'hkvl' : 'vl', rm = mode === 'k' ? 'krl' : kalt ? 'hkrl' : 'rl';
+      const n = h.ziel === 'fc' ? Math.max(1, Math.min(6, Number(h.n) || 1)) : 1;
+      mk(h.art === 'm' ? 'hkgm' : 'hkgu', x, Y - 140, {label:'HKR' + (i + 1), sub:kalt ? (mode === 'k' ? 'Kühlen' : 'Heizen / Kühlen') : ''});
+      if (mode === '2' && !kalt) mk('zv', x - 20, Y - 20, {rot:1, label:'ZV' + (i + 1), sub:'zu im Kühlbetrieb'});
+      else P(mode === 'k' ? 'kvl' : VM, [[x - 20, Y - 40], [x - 20, Y]]);
+      P(mode === 'k' ? 'krl' : RM, [[x + 20, Y - 40], [x + 20, Y + 40]]);
+      if (h.ziel === 'fbh' || h.ziel === 'kd') {
+        mk(h.ziel, x, Y - 320, {rot:2, mir:true, label:(h.ziel === 'kd' ? 'KD' : 'FBH') + (i + 1)});
+        P(vm, [[x - 20, Y - 240], [x - 20, Y - 260], [x - 40, Y - 260], [x - 40, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260], [x + 40, Y - 260], [x + 40, Y - 280]]);
+        if (kalt) { mk('tpw', x + 100, Y - 300, {label:'TPW'}); mk('rfh', x + 100, Y - 360, {label:'RF'}); }
+      } else if (h.ziel === 'hk') {
+        mk('hk', x, Y - 280, {label:'HK' + (i + 1)}); P(vm, [[x - 20, Y - 240], [x - 20, Y - 260]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260]]);
+      } else if (n === 1) {   // ein Gebläsekonvektor oder Kühlregister
+        mk(h.ziel === 'kreg' ? 'kreg' : 'fc', x, Y - 320, {label:(h.ziel === 'kreg' ? 'KR' : 'FC') + (i + 1)});
+        P(vm, [[x - 20, Y - 240], [x - 20, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 280]]);
+        if (kalt) { P('kond', [[x + 60, Y - 300], [x + 60, Y - 280]]); mk('siph', x + 60, Y - 260); }
+      } else {                // mehrere Gebläsekonvektoren an Verteilleitungen
+        const last = x + (n - 1) * 180;
+        P(vm, [[x - 20, Y - 240], [x - 20, Y - 280], [last - 20, Y - 280]]); P(rm, [[x + 20, Y - 240], [x + 20, Y - 260], [last + 20, Y - 260]]);
+        for (let k = 0; k < n; k++) { const fx = x + k * 180;
+          mk('fc', fx, Y - 400, {label:'FC' + (i + 1) + '.' + (k + 1)});
+          P(vm, [[fx - 20, Y - 360], [fx - 20, Y - 280]]);
+          P(rm, [[fx + 20, Y - 360], [fx + 20, Y - 260]]);
+          if (kalt) { P('kond', [[fx + 60, Y - 380], [fx + 60, Y - 360]]); mk('siph', fx + 60, Y - 340); } }
+      }
+      vE = Math.max(vE, x - 20); rE = Math.max(rE, x + 20);
+      x += Math.max(200, (n - 1) * 180 + 220);
+    }
+    return {vE, rE};
+  };
+  const tr = c.trenn && !four ? trennung(B, VM, RM, {v:-20, r:20}) : null, OX = tr ? tr.ox : 0;
+  let vEnd = tr ? tr.v : -20, rEnd = tr ? tr.r : 20;
+  const vS = vEnd, rS = rEnd;
+  { const e = kreise(four ? c.hk.filter(h => !h.kuehl) : c.hk, B, OX + 240, two ? '2' : 'h'); vEnd = Math.max(vEnd, e.vE); rEnd = Math.max(rEnd, e.rE); }
   // Sicherheitsgruppe an den Sammelleitungen
-  if (c.sich) { P('vl', [[40, B], [40, B - 20]]); mk('sv', 40, B - 40, {label:'SV'}); P('vl', [[100, B], [100, B - 20]]); mk('entl', 100, B - 40, {label:''});
-    P('rl', [[70, B + 40], [70, B + 60]]); mk('mag', 70, B + 80, {rot:2, label:'AG'}); busEnd = Math.max(busEnd, 120); vEnd = Math.max(vEnd, 100); rEnd = Math.max(rEnd, 70); }
+  if (c.sich) { P(VM, [[OX + 40, B], [OX + 40, B - 20]]); mk('sv', OX + 40, B - 40, {label:'SV'}); P(VM, [[OX + 100, B], [OX + 100, B - 20]]); mk('entl', OX + 100, B - 40, {label:''});
+    P(RM, [[OX + 70, B + 40], [OX + 70, B + 60]]); mk('mag', OX + 70, B + 80, {rot:2, label:'AG'}); vEnd = Math.max(vEnd, OX + 100); rEnd = Math.max(rEnd, OX + 70); }
   // Speicher
-  const st = [];   // {s, x, cfg, role}
-  let X = Math.max(360, busEnd - 120 > 360 ? 360 : 360);
-  const solarOnWW = c.solar && (c.speicher === 'wws' || c.speicher === 'puffer_wws');
-  if (c.speicher === 'puffer_wws') { st.push({s:'puffer', role:'buf', cfg:{w:80, h:160, r:18, L:[0, 6], R:c.hp && false ? [3] : [], T:[], B:[], coils:[]}}); }
-  if (c.speicher === 'wws' || c.speicher === 'puffer_wws') st.push({s:'wws', role:'ww', cfg:solarOnWW
+  const st = [];
+  let X = OX + 360;
+  const solarOnWW = solar && (speicher === 'wws' || speicher === 'puffer_wws');
+  if (speicher === 'puffer_wws') st.push({s:two ? 'hkpuf' : 'puffer', role:'buf', cfg:{w:80, h:160, r:18, L:[0, 6], R:[], T:[], B:[], coils:[], kalt:two}});
+  if (!twoWW && (speicher === 'wws' || speicher === 'puffer_wws')) st.push({s:'wws', role:'ww', cfg:solarOnWW
     ? {w:80, h:240, r:18, L:[1, 4, 6, 9], R:[0, 5, 10, ...(c.hp ? [7] : [])], T:[], B:[], coils:[{side:'L', a:1, b:4}, {side:'L', a:6, b:9}]}
     : {w:80, h:160, r:18, L:[2, 5], R:[0, 3, 6, ...(c.hp ? [4] : [])], T:[], B:[], coils:[{side:'L', a:2, b:5}]}});
-  if (c.speicher === 'hyg') st.push({s:'hyg', role:'buf', ww:true, cfg:{w:80, h:200, r:18, L:[0, 8], R:[0, 8, ...(c.hp ? [4] : [])], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}});
-  if (c.speicher === 'kombi') st.push({s:'kombi', role:'buf', ww:true, cfg:{w:120, h:240, r:18, L:c.solar ? [0, 6, 7, 10] : [0, 10], R:[0, 10, ...(c.hp ? [5] : [])], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, ...(c.solar ? [{side:'L', a:7, b:10, typ:'hz'}] : [])]}});
+  if (speicher === 'hyg') st.push({s:'hyg', role:'buf', ww:true, cfg:{w:80, h:200, r:18, L:[0, 8], R:[0, 8, ...(c.hp ? [4] : [])], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}});
+  if (speicher === 'kombi') st.push({s:'kombi', role:'buf', ww:true, cfg:{w:120, h:240, r:18, L:solar ? [0, 6, 7, 10] : [0, 10], R:[0, 10, ...(c.hp ? [5] : [])], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, ...(solar ? [{side:'L', a:7, b:10, typ:'hz'}] : [])]}});
   let solarPorts = null, wwInfo = null;
+  const pufferAn = (s, Y, x, vm, rm, kb, lab) => {   // Puffer unter der Sammelleitung Y anschließen
+    const H = s.h, hw = s.w / 2, ys = Y + 60 + H / 2, sy = k => ys - H / 2 + 20 + 20 * k, xl = x - hw - 20;
+    P(vm, [[xl - 20, Y], [xl - 20, sy(0)], [xl, sy(0)]]); P(rm, [[xl, sy(kb)], [xl - 40, sy(kb)], [xl - 40, Y + 40]]);
+    return {ys, sy, xl, hw, H};
+  };
   for (const s of st) {
     const H = s.cfg.h, hw = s.cfg.w / 2, ys = B + 60 + H / 2, sy = k => ys - H / 2 + 20 + 20 * k, xl = X - hw - 20, xr = X + hw + 20;
-    mk(s.s, X, ys, {label:s.s === 'puffer' ? 'PS1' : 'WS1', cfg:s.cfg});
+    mk(s.s, X, ys, {label:s.role === 'ww' ? 'WS1' : 'PS1', cfg:s.cfg});
     if (s.role === 'buf') {
-      const kb = s.s === 'kombi' ? (c.solar ? 6 : 10) : Math.max(...s.cfg.L);
-      P('vl', [[xl - 20, B], [xl - 20, sy(0)], [xl, sy(0)]]); P('rl', [[xl, sy(kb)], [xl - 40, sy(kb)], [xl - 40, B + 40]]);
-      busEnd = Math.max(busEnd, xl - 20); vEnd = Math.max(vEnd, xl - 20); rEnd = Math.max(rEnd, xl - 40);
-      if (s.s === 'kombi' && c.solar) solarPorts = {vl:[xl, sy(7)], rl:[xl, sy(10)], x:X - hw};
+      pufferAn(s.cfg, B, X, VM, RM, s.s === 'kombi' ? (solar ? 6 : 10) : Math.max(...s.cfg.L));
+      vEnd = Math.max(vEnd, xl - 20); rEnd = Math.max(rEnd, xl - 40);
+      if (s.s === 'kombi' && solar) solarPorts = {vl:[xl, sy(7)], rl:[xl, sy(10)], x:X - hw};
       if (s.ww) wwInfo = {x:X, xr, hw, yW:sy(0), yK:sy(s.s === 'kombi' ? 10 : 8), yZ:null, bottom:ys + H / 2, hpY:c.hp ? sy(s.s === 'kombi' ? 5 : 4) : null};
     } else {   // WW-Speicher mit Ladewendel und Ladepumpe
       const [a, b] = solarOnWW ? [1, 4] : [2, 5];
-      P('vl', [[xl - 40, B], [xl - 40, B + 60]]); mk('pumpe', xl - 40, B + 80, {rot:1, label:'LP'}); P('vl', [[xl - 40, B + 100], [xl - 40, sy(a)], [xl, sy(a)]]);
-      P('rl', [[xl, sy(b)], [xl - 60, sy(b)], [xl - 60, B + 40]]);
-      busEnd = Math.max(busEnd, xl - 40); vEnd = Math.max(vEnd, xl - 40); rEnd = Math.max(rEnd, xl - 60);
+      P(VM, [[xl - 40, B], [xl - 40, B + 60]]); mk('pumpe', xl - 40, B + 80, {rot:1, label:'LP'}); P(VM, [[xl - 40, B + 100], [xl - 40, sy(a)], [xl, sy(a)]]);
+      P(RM, [[xl, sy(b)], [xl - 60, sy(b)], [xl - 60, B + 40]]);
+      vEnd = Math.max(vEnd, xl - 40); rEnd = Math.max(rEnd, xl - 60);
       if (solarOnWW) solarPorts = {vl:[xl, sy(6)], rl:[xl, sy(9)], x:X - hw};
-      const n = H / 20 - 1;
-      wwInfo = {x:X, xr, hw, yW:sy(0), yK:sy(n - 1), yZ:sy(solarOnWW ? 5 : 3), bottom:ys + H / 2, hpY:c.hp ? sy(solarOnWW ? 7 : 4) : null};
+      wwInfo = {x:X, xr, hw, yW:sy(0), yK:sy(H / 20 - 2), yZ:sy(solarOnWW ? 5 : 3), bottom:ys + H / 2, hpY:c.hp ? sy(solarOnWW ? 7 : 4) : null};
     }
     X += 300;
   }
+  if (twoWW) {   // 2-Leiter: WW-Speicher direkt am Erzeuger (Umschaltung Heizen/Warmwasser im Gerät), bleibt immer im Heizbetrieb
+    const cfg = {w:80, h:160, r:18, L:[2, 5], R:[0, 3, 6, ...(c.hp ? [4] : [])], T:[], B:[], coils:[{side:'L', a:2, b:5}]};
+    mk('wws', 220, 100, {label:'WS1', cfg, sub:'nur Heizbetrieb'});
+    P('vl', [[60, -20], [120, -20], [120, 80], [160, 80]]); P('rl', [[160, 140], [100, 140], [100, 20], [60, 20]]);
+    wwInfo = {x:220, xr:280, hw:40, yW:40, yK:160, yZ:100, bottom:180, hpY:c.hp ? 120 : null};
+  }
   // Sammelleitungen
-  if (vEnd > -20) P('vl', [[-20, B], [vEnd, B]]); if (rEnd > 20) P('rl', [[20, B + 40], [rEnd, B + 40]]);
+  if (vEnd > vS) P(VM, [[vS, B], [vEnd, B]]); if (rEnd > rS) P(RM, [[rS, B + 40], [rEnd, B + 40]]);
+  // 4-Leiter: eigener Kältekreis unten
+  if (four) {
+    const C = 700;
+    let kv, kr;
+    if (kWP) { P('kvl', [[-60, -20], [-80, -20], [-80, C]]); P('krl', [[-60, 20], [-100, 20], [-100, C + 40]]); kv = -80; kr = -100; }
+    else { mk('km', 0, C + 160, {label:'KM1'}); P('kvl', [[-20, C + 100], [-20, C]]); P('krl', [[20, C + 100], [20, C + 40]]); kv = -20; kr = 20; }
+    const ktr = c.trenn ? trennung(C, 'kvl', 'krl', {v:kv, r:kr}) : null, KX = ktr ? ktr.ox : 0;
+    let kvE = ktr ? ktr.v : kv, krE = ktr ? ktr.r : kr; const kvS = kvE, krS = krE;
+    const e = kreise(c.hk.filter(h => h.kuehl), C, KX + 240, 'k'); kvE = Math.max(kvE, e.vE); krE = Math.max(krE, e.rE);
+    if (c.sich) { P('kvl', [[KX + 40, C], [KX + 40, C - 20]]); mk('sv', KX + 40, C - 40, {label:'SV'}); P('krl', [[KX + 70, C + 40], [KX + 70, C + 60]]); mk('mag', KX + 70, C + 80, {rot:2, label:'AG'});
+      kvE = Math.max(kvE, KX + 40); krE = Math.max(krE, KX + 70); }
+    if (c.kspeicher !== 'none') { const cfg = {w:80, h:160, r:18, L:[0, 6], R:[], T:[], B:[], coils:[], kalt:true};
+      mk('kpuf', KX + 360, C + 60 + 80, {label:'KS1', cfg}); const q = pufferAn(cfg, C, KX + 360, 'kvl', 'krl', 6); kvE = Math.max(kvE, q.xl - 20); krE = Math.max(krE, q.xl - 40); }
+    if (kvE > kvS) P('kvl', [[kvS, C], [kvE, C]]); if (krE > krS) P('krl', [[krS, C + 40], [krE, C + 40]]);
+    T(Math.max(kvE, krE) + 30, C + 24, 'Kältekreis (4-Leiter)', 12);
+  }
   // Solar links unten
-  if (c.solar && solarPorts) {
+  if (solar && solarPorts) {
     const sx = solarPorts.x;
-    mk('solar', -240, -200, {label:'SK'}); mk('solst', -300, 40, {label:'SST'});
-    P('sol', [[-320, -60], [-320, -160]]); P('sol', [[-160, -240], [-140, -240], [-140, -80], [-280, -80], [-280, -60]]);
-    P('sol', [[-280, 140], [-280, 160], [sx - 110, 160], [sx - 110, solarPorts.vl[1]], [solarPorts.vl[0], solarPorts.vl[1]]]);
-    P('sol', [[solarPorts.rl[0], solarPorts.rl[1]], [sx - 130, solarPorts.rl[1]], [sx - 130, 180], [-320, 180], [-320, 140]]);
-    P('sol', [[-300, 180], [-300, 200]]); mk('mag', -300, 220, {rot:2, label:'AG Solar'});
+    mk('solar', SX - 240, -200, {label:'SK'}); mk('solst', SX - 300, 40, {label:'SST'});
+    P('sol', [[SX - 320, -60], [SX - 320, -160]]); P('sol', [[SX - 160, -240], [SX - 140, -240], [SX - 140, -80], [SX - 280, -80], [SX - 280, -60]]);
+    P('sol', [[SX - 280, 140], [SX - 280, 160], [sx - 110, 160], [sx - 110, solarPorts.vl[1]], [solarPorts.vl[0], solarPorts.vl[1]]]);
+    P('sol', [[solarPorts.rl[0], solarPorts.rl[1]], [sx - 130, solarPorts.rl[1]], [sx - 130, 180], [SX - 320, 180], [SX - 320, 140]]);
+    P('sol', [[SX - 300, 180], [SX - 300, 200]]); mk('mag', SX - 300, 220, {rot:2, label:'AG Solar'});
   }
   // Warmwasser, Zirkulation, Kaltwasser
   if (wwInfo) {
@@ -1876,7 +2001,8 @@ function renderSA() {
   const own = loadTpl(), c = saCfg, ownSel = saSel.startsWith('own') ? own[+saSel.slice(3)] : null;
   const chips = (k, o) => `<div class="grp">${Object.entries(o).map(([v, t]) => `<button type="button" class="btn${c[k] === v ? ' on' : ''}" data-sc="${k}" data-sv="${v}">${t}</button>`).join('')}</div>`;
   const ck = (k, t, dis) => `<label class="chk"><input type="checkbox" data-sk="${k}"${c[k] ? ' checked' : ''}${dis ? ' disabled' : ''}>${t}</label>`;
-  const de = c.erz === 'de';
+  const de = c.erz === 'de', bet = de ? 'heiz' : c.betrieb || 'heiz', cool = bet !== 'heiz', wpOk = c.erz === 'wp' || c.erz === 'hybrid';
+  const sel = (i, k, o, cur, lab) => `<select data-hi="${i}" data-hk="${k}" aria-label="${lab}">${Object.entries(o).map(([v, t]) => `<option value="${v}"${String(cur) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   let h = `<div class="lwrap" style="max-width:1340px"><aside class="lside" style="flex:1 1 240px;max-width:280px"><div class="card"><h3>Vorlagen</h3>
     <div class="ph">Standard</div>
     ${SA_STD.map((t, i) => `<button type="button" class="btn${saSel === 'std' + i ? ' on' : ''}" data-tpl="std${i}" style="height:auto;min-height:36px;white-space:normal;text-align:left;justify-content:flex-start;padding:6px 10px">${esc(t.name)}</button>`).join('')}
@@ -1887,18 +2013,27 @@ function renderSA() {
   <section class="lmain" style="flex:999 1 480px">`;
   if (ownSel) h += `<div class="card"><h3>Eigene Vorlage: ${esc(ownSel.name)}</h3><p class="note" style="margin:0">Eigene Vorlagen werden so übernommen, wie sie gespeichert wurden. Für ein neues Schema mit dem Assistenten links eine Standard-Vorlage wählen oder unten die Schritte einstellen.</p><button class="btn" id="tToAsst" type="button" style="align-self:flex-start">Zum Assistenten</button></div>`;
   else h += `<div class="card" style="margin-bottom:12px"><h3>1 · Wärmeerzeuger</h3>${chips('erz', SA_ERZ)}
-      <div class="grp" style="gap:6px 18px">${ck('solar', 'Solaranlage', de || !['wws', 'puffer_wws', 'kombi'].includes(c.speicher))}${ck('hp', 'Elektro-Heizpatrone', de || c.speicher === 'none')}${ck('sich', 'Sicherheitsgruppe (SV, Ausdehnungsgefäß, Entlüfter)', de)}</div>
+      <div class="grp" style="gap:6px 18px">${ck('solar', 'Solaranlage', de || bet === '2l' || !['wws', 'puffer_wws', 'kombi'].includes(c.speicher))}${ck('hp', 'Elektro-Heizpatrone', de || c.speicher === 'none')}${ck('sich', 'Sicherheitsgruppe (SV, Ausdehnungsgefäß, Entlüfter)', de)}</div>
       ${c.erz === 'hybrid' ? `<label class="chk">Gaskessel als <select data-sa="gasArt" aria-label="Gaskessel als"><option value="therme"${c.gasArt !== 'kessel' ? ' selected' : ''}>Wandtherme</option><option value="kessel"${c.gasArt === 'kessel' ? ' selected' : ''}>Standkessel</option></select></label>` : ''}
       ${c.solar && !['wws', 'puffer_wws', 'kombi'].includes(c.speicher) ? '<p class="note" style="margin:0">Solar braucht WW-Speicher, Puffer + WW-Speicher oder Kombispeicher.</p>' : ''}</div>
-    <div class="card" style="margin-bottom:12px"><h3>2 · Speicher</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer ohne Speicher.</p>' : chips('speicher', SA_SP)}
-      ${c.erz === 'therme' && c.speicher === 'none' ? '<p class="note" style="margin:0">Ohne Speicher wird die Therme als Kombitherme mit Warmwasser direkt gezeichnet.</p>' : ''}</div>
-    <div class="card" style="margin-bottom:12px"><h3>3 · Heizkreise</h3>${de ? '<p class="note" style="margin:0">Keine Heizung beim Elektro-Durchlauferhitzer.</p>' : `<div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:14%">Nr.</th><th style="width:38%">Pumpengruppe</th><th style="width:38%">Verbraucher</th><th style="width:10%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
-      ${c.hk.map((k, i) => `<tr><td>HKR${i + 1}</td><td><select data-hi="${i}" data-hk="art" aria-label="Pumpengruppe"><option value="u"${k.art === 'u' ? ' selected' : ''}>ungemischt</option><option value="m"${k.art === 'm' ? ' selected' : ''}>gemischt</option></select></td>
-        <td><select data-hi="${i}" data-hk="ziel" aria-label="Verbraucher"><option value="hk"${k.ziel === 'hk' ? ' selected' : ''}>Heizkörper</option><option value="fbh"${k.ziel === 'fbh' ? ' selected' : ''}>Fußbodenheizung</option></select></td>
-        <td><button class="btn icon danger" data-hd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="ph2" style="text-align:center">Kein Heizkreis</td></tr>'}</tbody></table></div>
+    <div class="card" style="margin-bottom:12px"><h3>2 · Heizen / Kühlen</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer nur Warmwasser.</p>' : chips('betrieb', SA_BET)}
+      ${cool ? `<div class="ph">Kälte kommt von</div><div class="grp">${[['wp', 'Wärmepumpe reversibel', !wpOk], ['km', 'eigener Kältemaschine', false]].map(([v, t, dis]) => `<button type="button" class="btn${(c.kaelte !== 'km' && wpOk ? 'wp' : 'km') === v ? ' on' : ''}" data-sc="kaelte" data-sv="${v}"${dis ? ' disabled' : ''}>${t}</button>`).join('')}</div>
+        ${!wpOk ? '<p class="note" style="margin:0">Kühlen über die Wärmepumpe geht nur mit Wärmepumpe oder Hybrid als Erzeuger – sonst wird eine Kältemaschine eingezeichnet.</p>' : ''}
+        ${bet === '4l' ? `<div class="ph">Kältespeicher</div>${chips('kspeicher', {kpuf:'mit Kältepuffer', none:'ohne Kältepuffer'})}` : ''}` : ''}
+      ${de ? '' : ck('trenn', bet === '4l' ? 'Systemtrennung mit Wärmetauscher im Kältekreis (z. B. Sole/Glykol primär)' : 'Systemtrennung mit Wärmetauscher (z. B. Sole/Glykol oder Fremdkreis primär)')}
+      ${bet === '2l' ? '<p class="note" style="margin:0">2-Leiter: Erzeuger, Puffer und gekühlte Kreise führen im Winter Heizwasser, im Sommer Kaltwasser. Der WW-Speicher hängt direkt am Erzeuger und bleibt im Heizbetrieb; nicht gekühlte Kreise bekommen ein Zonenventil.</p>' : bet === '4l' ? '<p class="note" style="margin:0">4-Leiter: Heizung bleibt wie gewohnt, Kreise mit „Kühlkreis“ hängen an einem eigenen Kältekreis unterhalb.</p>' : ''}</div>
+    <div class="card" style="margin-bottom:12px"><h3>3 · Speicher</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer ohne Speicher.</p>' : chips('speicher', SA_SP)}
+      ${c.erz === 'therme' && c.speicher === 'none' ? '<p class="note" style="margin:0">Ohne Speicher wird die Therme als Kombitherme mit Warmwasser direkt gezeichnet.</p>' : ''}
+      ${bet === '2l' && ['hyg', 'kombi'].includes(c.speicher) ? '<p class="note" style="margin:0">Im 2-Leiter-Kühlbetrieb wird daraus Heiz-/Kühlpuffer + WW-Speicher (Trinkwasser darf nicht über den kalten Puffer laufen).</p>' : bet === '2l' && c.speicher === 'puffer_wws' ? '<p class="note" style="margin:0">Der Puffer wird als Heiz-/Kühlpuffer mit diffusionsdichter Dämmung gezeichnet.</p>' : ''}</div>
+    <div class="card" style="margin-bottom:12px"><h3>4 · Heiz- und Kühlkreise</h3>${de ? '<p class="note" style="margin:0">Keine Heizung beim Elektro-Durchlauferhitzer.</p>' : `<div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:9%">Nr.</th><th style="width:22%">Pumpengruppe</th><th style="width:30%">Verbraucher</th><th style="width:11%">Anzahl</th>${cool ? '<th style="width:20%">Kühlen</th>' : ''}<th style="width:8%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
+      ${c.hk.map((k, i) => `<tr><td>HKR${i + 1}</td><td>${sel(i, 'art', {u:'ungemischt', m:'gemischt'}, k.art, 'Pumpengruppe')}</td>
+        <td>${sel(i, 'ziel', SA_ZIEL, k.ziel, 'Verbraucher')}</td>
+        <td>${k.ziel === 'fc' ? `<input data-hi="${i}" data-hk="n" type="number" min="1" max="6" value="${esc(k.n || 1)}" aria-label="Anzahl Gebläsekonvektoren">` : '<span class="ph2">1</span>'}</td>
+        ${cool ? `<td>${bet === '4l' ? sel(i, 'kuehl', {'':'Heizkreis', '1':'Kühlkreis'}, k.kuehl ? '1' : '', 'Kreis') : `<label class="chk" style="white-space:nowrap"><input type="checkbox" data-hi="${i}" data-hkb="kuehl"${k.kuehl ? ' checked' : ''} style="width:18px;height:18px;flex:none">kühlt mit</label>`}</td>` : ''}
+        <td><button class="btn icon danger" data-hd="${i}" type="button" aria-label="Kreis löschen" title="Kreis löschen">✕</button></td></tr>`).join('') || `<tr><td colspan="${cool ? 6 : 5}" class="ph2" style="text-align:center">Kein Kreis</td></tr>`}</tbody></table></div>
       <div><button class="btn" id="hAdd" type="button"${c.hk.length >= 6 ? ' disabled' : ''}>+ Heizkreis</button></div>`}</div>
-    <div class="card"><h3>4 · Warmwasser</h3><div class="grp" style="gap:6px 18px">${ck('zirk', 'Zirkulation mit Pumpe', de || !['wws', 'puffer_wws'].includes(c.speicher))}${ck('wwm', 'Warmwassermischer', de || c.speicher === 'none')}${ck('ha', 'Hausanschluss Kaltwasser mit Druckminderer')}</div></div>
-    <p class="note" style="margin:10px 0 0">Automatisch ergänzt: bei Holz- und Pelletkessel die Rücklaufanhebung, beim WW-Speicher die Ladepumpe, bei Solar die Solarstation mit Ausdehnungsgefäß.</p>`;
+    <div class="card"><h3>5 · Warmwasser</h3><div class="grp" style="gap:6px 18px">${ck('zirk', 'Zirkulation mit Pumpe', de || !['wws', 'puffer_wws'].includes(c.speicher))}${ck('wwm', 'Warmwassermischer', de || c.speicher === 'none')}${ck('ha', 'Hausanschluss Kaltwasser mit Druckminderer')}</div></div>
+    <p class="note" style="margin:10px 0 0">Automatisch ergänzt: bei Holz- und Pelletkessel die Rücklaufanhebung, beim WW-Speicher die Ladepumpe, bei Solar die Solarstation mit Ausdehnungsgefäß${cool ? '; bei gekühlter Fußbodenheizung oder Kühldecke Taupunktwächter und Raumfühler, bei Gebläsekonvektoren und Kühlregistern die Kondensatleitung mit Siphon' : ''}.</p>`;
   h += `</section><aside class="lside" style="flex:1 1 360px;max-width:440px"><div class="card"><h3>Vorschau</h3>${ownSel ? tplPreview(ownSel.items) : saPreview()}
       <label class="chk"><input type="radio" name="saMode" value="replace"${saMode === 'replace' ? ' checked' : ''}>Schema ersetzen</label>
       <label class="chk"><input type="radio" name="saMode" value="add"${saMode === 'add' ? ' checked' : ''}>zum bestehenden Schema dazu</label>
@@ -1914,7 +2049,9 @@ function renderSA() {
     if (!['wws', 'puffer_wws', 'kombi'].includes(c.speicher)) c.solar = false; if (!['wws', 'puffer_wws'].includes(c.speicher)) c.zirk = false; renderSA(); }));
   W.querySelectorAll('[data-sa]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sa] = f.value; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-sk]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sk] = f.checked; saSel = 'custom'; renderSA(); }));
-  W.querySelectorAll('[data-hk]').forEach(f => f.addEventListener('change', () => { c.hk[+f.dataset.hi][f.dataset.hk] = f.value; saSel = 'custom'; renderSA(); }));
+  W.querySelectorAll('[data-hk]').forEach(f => f.addEventListener('change', () => { const h = c.hk[+f.dataset.hi], k = f.dataset.hk;
+    h[k] = k === 'n' ? Math.max(1, Math.min(6, Number(f.value) || 1)) : k === 'kuehl' ? !!f.value : f.value; saSel = 'custom'; renderSA(); }));
+  W.querySelectorAll('[data-hkb]').forEach(f => f.addEventListener('change', () => { c.hk[+f.dataset.hi][f.dataset.hkb] = f.checked; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-hd]').forEach(b => b.addEventListener('click', () => { c.hk.splice(+b.dataset.hd, 1); saSel = 'custom'; renderSA(); }));
   W.querySelector('#hAdd')?.addEventListener('click', () => { c.hk.push({art:'m', ziel:'fbh'}); saSel = 'custom'; renderSA(); });
   W.querySelectorAll('[name="saMode"]').forEach(r => r.addEventListener('change', () => { saMode = r.value; }));
@@ -1961,7 +2098,7 @@ const AUTO_SERIES = ['A4', 'A3', 'A2', 'A1', 'A0'];
 const SCALES = [10, 15, 20, 25, 30, 40, 50, 60, 70, 75, 80, 100, 125, 150, 200, 250, 300, 400, 500];
 const niceScale = n => { if (n <= 10) return 10; const st = n <= 100 ? 5 : n <= 200 ? 10 : n <= 500 ? 25 : 50; return Math.ceil(n / st - 1e-9) * st; };
 const MIN_TEXT_MM = 2.0, TEXT_UNITS = 11;   // kleinste Schrift im Plan (Zeicheneinheiten) und Mindesthöhe auf Papier
-const BW_DASH = {vl:'', rl:'9 4', kw:'2 3', ww:'10 3 2 3', zirk:'12 3 2 3 2 3', gas:'14 3 3 3', sol:'5 5', son:'1 4', deko:'3 5'};
+const BW_DASH = {hkvl:'18 4 3 4', hkrl:'9 4 3 4', kvl:'18 4 3 4 3 4', krl:'9 4 3 4 3 4', kond:'3 3', vl:'', rl:'9 4', kw:'2 3', ww:'10 3 2 3', zirk:'12 3 2 3 2 3', gas:'14 3 3 3', sol:'5 5', son:'1 4', deko:'3 5'};
 const POPT0 = {items:true, items2:true, list:true, bw:false, sf:true, leg:true, logo:false,
   s:{items:{paper:'A3', orient:'quer', size:'auto', custom:50}, items2:{paper:'auto', orient:'auto', size:'fit', custom:50}, items3:{paper:'auto', orient:'auto', size:'fit', custom:50}, items4:{paper:'auto', orient:'auto', size:'fit', custom:50}, list:{paper:'A4', orient:'hoch'}}};
 let popt = clone(POPT0); POPT0.items3 = POPT0.items4 = true; popt.items3 = popt.items4 = true;
@@ -1973,7 +2110,9 @@ const getLogo = () => { try { return localStorage.getItem('hs-logo') || ''; } ca
 const dimsOf = (paper, o) => { const [W, H] = PAPER[paper] || PAPER.A4; return o === 'h' ? [H, W] : [W, H]; };
 const fmtMm = v => fmt(v, v < 10 ? 1 : 0);
 function legendHtml(items) {
-  return [...new Set(items.filter(i => i.t === 'pipe' && !MEDIA[i.m]?.deco).map(i => i.m))].map(k => `<span><span style="display:inline-block;width:9mm;height:0;border-top:.7mm ${popt.bw ? (BW_DASH[k] ? 'dashed' : 'solid') + ' #000' : (MEDIA[k].dash ? 'dashed' : 'solid') + ' ' + MEDIA[k].c};vertical-align:middle;margin-right:1.5mm"></span>${MEDIA[k].n}</span>`).join('');
+  return [...new Set(items.filter(i => i.t === 'pipe' && !MEDIA[i.m]?.deco).map(i => i.m))].filter(k => MEDIA[k]).map(k => { const m = MEDIA[k], bw = popt.bw;
+    const ln = (c, da) => `<line x1="1" y1="4" x2="33" y2="4" stroke="${c}" stroke-width="2.6"${da ? ` stroke-dasharray="${da}"` : ''}/>`;
+    return `<span><svg width="9mm" height="2.4mm" viewBox="0 0 34 8" style="vertical-align:middle;margin-right:1.5mm" aria-hidden="true">${bw ? ln('#000', BW_DASH[k] || '') : ln(m.c, m.dash || '') + (m.c2 ? ln(m.c2, '6 6') : '')}</svg>${m.n}</span>`; }).join('');
 }
 function sfHtml(blatt, mst) {
   const m = doc.meta, logo = popt.logo && getLogo();
