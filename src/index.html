@@ -227,6 +227,9 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
 <script>
 'use strict';
 const T = window.__TAURI__;
+// Speicherort: Dialoge öffnen immer auf dem Desktop
+async function desk(name) { try { const d = await T.path.desktopDir(); return name ? await T.path.join(d, name) : d; } catch (e) { return name || undefined; } }
+const fname = p => String(p || '').split(/[\\/]/).pop();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1729,17 +1732,18 @@ async function exportCsv() {
   const txt = '﻿' + lines.join('\r\n');
   const name = baseName() + ' - Materialliste.csv';
   try {
-    if (T && T.dialog && T.fs) { const p = await T.dialog.save({defaultPath:name, filters:[{name:'CSV (Excel)', extensions:['csv']}]}); if (!p) return; await T.fs.writeTextFile(p, txt); toast('Materialliste gespeichert'); }
+    if (T && T.dialog && T.fs) { const p = await T.dialog.save({defaultPath:await desk(name), filters:[{name:'CSV (Excel)', extensions:['csv']}]}); if (!p) return; await T.fs.writeTextFile(p, txt); toast('Materialliste gespeichert'); }
     else download(name, txt, 'text/csv');
   } catch (e) { toast('Export fehlgeschlagen: ' + e, 'err'); }
 }
 function download(name, txt, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 // ------------------------------------------------------------------ Schema-Assistent und Vorlagen
-const SA_ERZ = {therme:'Gastherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', holz:'Holzkessel', pellet:'Pelletkessel', de:'Elektro-Durchlauferhitzer (nur Warmwasser)'};
+const SA_ERZ = {therme:'Gastherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', hybrid:'Hybrid (Wärmepumpe + Gas)', holz:'Holzkessel', pellet:'Pelletkessel', de:'Elektro-Durchlauferhitzer (nur Warmwasser)'};
 const SA_SP = {none:'kein Speicher', wws:'WW-Speicher', puffer_wws:'Puffer + WW-Speicher', hyg:'Hygienespeicher', kombi:'Kombispeicher'};
 const SA_STD = [
   {name:'Gastherme + WW-Speicher + 1 Heizkreis', cfg:{erz:'therme', speicher:'wws', hk:[{art:'u', ziel:'hk'}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
   {name:'Wärmepumpe + Puffer + FBH', cfg:{erz:'wp', speicher:'puffer_wws', hk:[{art:'u', ziel:'fbh'}], solar:false, hp:true, sich:true, zirk:false, wwm:false, ha:true}},
+  {name:'Hybrid: Wärmepumpe + Gaskessel', cfg:{erz:'hybrid', gasArt:'therme', speicher:'puffer_wws', hk:[{art:'m', ziel:'fbh'}], solar:false, hp:false, sich:true, zirk:false, wwm:false, ha:true}},
   {name:'Holzkessel + Puffer + Rücklaufanhebung + 2 HK', cfg:{erz:'holz', speicher:'puffer_wws', hk:[{art:'u', ziel:'hk'}, {art:'m', ziel:'fbh'}], solar:false, hp:false, sich:true, zirk:true, wwm:false, ha:true}},
   {name:'Solar + Kombispeicher + Gaskessel', cfg:{erz:'kessel', speicher:'kombi', hk:[{art:'m', ziel:'fbh'}], solar:true, hp:false, sich:true, zirk:false, wwm:true, ha:true}},
   {name:'Elektro-Durchlauferhitzer', cfg:{erz:'de', speicher:'none', hk:[], solar:false, hp:false, sich:false, zirk:false, wwm:false, ha:true}},
@@ -1769,6 +1773,12 @@ function genSchema(c) {
   const ename = {therme:'Gas-Brennwerttherme', kessel:'Gas-Standkessel', wp:'Wärmepumpe', holz:'Holzvergaserkessel', pellet:'Pelletkessel'}[c.erz];
   const esym = c.erz === 'therme' ? 'therme' : c.erz === 'wp' ? 'wp' : 'kessel';
   const comboTherme = c.erz === 'therme' && c.speicher === 'none';
+  if (c.erz === 'hybrid') {   // Wärmepumpe + Gaskessel parallel an Vor-/Rücklauf, Puffer als Trennung
+    const g = c.gasArt === 'kessel' ? 'kessel' : 'therme';
+    mk('wp', 0, 0, {label:'WP1', name:'Wärmepumpe', cfg:{hz:true}});
+    mk(g, -160, 0, {label:'K1', name:g === 'kessel' ? 'Gas-Brennwert-Standkessel' : 'Gas-Brennwerttherme', cfg:{hz:true, gasp:true}});
+    P('vl', [[-180, -60], [-180, B], [-20, B]]); P('rl', [[-140, -60], [-140, B + 40], [20, B + 40]]);
+  } else
   mk(esym, 0, 0, {label:'K1', name:ename, cfg:{hz:true, gasp:c.erz === 'therme' || c.erz === 'kessel', kombi:comboTherme}});
   if (rla) { mk('rla', 0, -180, {label:'RLA'}); P('vl', [[-20, -280], [-20, B]]); P('rl', [[20, -280], [20, B + 40]]); }
   else { P('vl', [[-20, -60], [-20, B]]); P('rl', [[20, -60], [20, B + 40]]); }
@@ -1878,6 +1888,7 @@ function renderSA() {
   if (ownSel) h += `<div class="card"><h3>Eigene Vorlage: ${esc(ownSel.name)}</h3><p class="note" style="margin:0">Eigene Vorlagen werden so übernommen, wie sie gespeichert wurden. Für ein neues Schema mit dem Assistenten links eine Standard-Vorlage wählen oder unten die Schritte einstellen.</p><button class="btn" id="tToAsst" type="button" style="align-self:flex-start">Zum Assistenten</button></div>`;
   else h += `<div class="card" style="margin-bottom:12px"><h3>1 · Wärmeerzeuger</h3>${chips('erz', SA_ERZ)}
       <div class="grp" style="gap:6px 18px">${ck('solar', 'Solaranlage', de || !['wws', 'puffer_wws', 'kombi'].includes(c.speicher))}${ck('hp', 'Elektro-Heizpatrone', de || c.speicher === 'none')}${ck('sich', 'Sicherheitsgruppe (SV, Ausdehnungsgefäß, Entlüfter)', de)}</div>
+      ${c.erz === 'hybrid' ? `<label class="chk">Gaskessel als <select data-sa="gasArt" aria-label="Gaskessel als"><option value="therme"${c.gasArt !== 'kessel' ? ' selected' : ''}>Wandtherme</option><option value="kessel"${c.gasArt === 'kessel' ? ' selected' : ''}>Standkessel</option></select></label>` : ''}
       ${c.solar && !['wws', 'puffer_wws', 'kombi'].includes(c.speicher) ? '<p class="note" style="margin:0">Solar braucht WW-Speicher, Puffer + WW-Speicher oder Kombispeicher.</p>' : ''}</div>
     <div class="card" style="margin-bottom:12px"><h3>2 · Speicher</h3>${de ? '<p class="note" style="margin:0">Beim Elektro-Durchlauferhitzer ohne Speicher.</p>' : chips('speicher', SA_SP)}
       ${c.erz === 'therme' && c.speicher === 'none' ? '<p class="note" style="margin:0">Ohne Speicher wird die Therme als Kombitherme mit Warmwasser direkt gezeichnet.</p>' : ''}</div>
@@ -1898,8 +1909,10 @@ function renderSA() {
   const W = $('#saView'), st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
   W.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { saSel = b.dataset.tpl; if (saSel.startsWith('std')) saCfg = clone(SA_STD[+saSel.slice(3)].cfg); renderSA(); }));
   W.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => { c[b.dataset.sc] = b.dataset.sv; saSel = 'custom';
-    if (c.erz === 'de') { c.speicher = 'none'; c.hk = []; } else if (!c.hk.length && b.dataset.sc === 'erz') c.hk = [{art:'u', ziel:'hk'}];
+    if (c.erz === 'de') { c.speicher = 'none'; c.hk = []; }
+    else if (c.erz === 'hybrid' && b.dataset.sc === 'erz' && ['none', 'wws'].includes(c.speicher)) c.speicher = 'puffer_wws'; else if (!c.hk.length && b.dataset.sc === 'erz') c.hk = [{art:'u', ziel:'hk'}];
     if (!['wws', 'puffer_wws', 'kombi'].includes(c.speicher)) c.solar = false; if (!['wws', 'puffer_wws'].includes(c.speicher)) c.zirk = false; renderSA(); }));
+  W.querySelectorAll('[data-sa]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sa] = f.value; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-sk]').forEach(f => f.addEventListener('change', () => { c[f.dataset.sk] = f.checked; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-hk]').forEach(f => f.addEventListener('change', () => { c.hk[+f.dataset.hi][f.dataset.hk] = f.value; saSel = 'custom'; renderSA(); }));
   W.querySelectorAll('[data-hd]').forEach(b => b.addEventListener('click', () => { c.hk.splice(+b.dataset.hd, 1); saSel = 'custom'; renderSA(); }));
@@ -1915,11 +1928,11 @@ function renderSA() {
   W.querySelector('#tDel')?.addEventListener('click', async () => { const l = loadTpl(), i = +saSel.slice(3);
     if (!(await confirmBox('Vorlage löschen?', `„${l[i].name}“ wird gelöscht.`, 'Löschen'))) return; l.splice(i, 1); saveTpl(l); saSel = 'std0'; saCfg = clone(SA_STD[0].cfg); renderSA(); });
   W.querySelector('#tExp').addEventListener('click', async () => { const txt = JSON.stringify({app:'hydraulikschema-vorlagen', v:1, templates:loadTpl()}, null, 1);
-    try { if (T && T.dialog && T.fs) { const p = await T.dialog.save({defaultPath:'Hydraulikschema-Vorlagen.json', filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; await T.fs.writeTextFile(p, txt); toast('Vorlagen exportiert'); }
+    try { if (T && T.dialog && T.fs) { const p = await T.dialog.save({defaultPath:await desk('Hydraulikschema-Vorlagen.json'), filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; await T.fs.writeTextFile(p, txt); toast('Vorlagen exportiert'); }
       else download('Hydraulikschema-Vorlagen.json', txt, 'application/json'); } catch (e) { toast('Export fehlgeschlagen: ' + e, 'err'); } });
   W.querySelector('#tImp').addEventListener('click', async () => {
     try { let txt;
-      if (T && T.dialog && T.fs) { const p = await T.dialog.open({multiple:false, filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; txt = await T.fs.readTextFile(typeof p === 'string' ? p : p.path); }
+      if (T && T.dialog && T.fs) { const p = await T.dialog.open({multiple:false, defaultPath:await desk(), filters:[{name:'Vorlagen', extensions:['json']}]}); if (!p) return; txt = await T.fs.readTextFile(typeof p === 'string' ? p : p.path); }
       else txt = await new Promise(res => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => res(f.files[0] ? await f.files[0].text() : ''); f.click(); });
       if (!txt) return; const d = JSON.parse(txt); if (!Array.isArray(d.templates)) throw 'keine Vorlagen-Datei';
       const l = loadTpl(); l.push(...d.templates.filter(t => t && Array.isArray(t.items))); saveTpl(l); toast(d.templates.length + ' Vorlage(n) importiert'); renderSA();
@@ -2168,7 +2181,7 @@ async function save(as) {
   try {
     if (T && T.dialog && T.fs) {
       let p = filePath;
-      if (as || !p) { p = await T.dialog.save({defaultPath:(filePath || baseName() + '.hydraulik'), filters:FILTER}); if (!p) return false; if (!/\.hydraulik$/i.test(p)) p += '.hydraulik'; }
+      if (as || !p) { p = await T.dialog.save({defaultPath:await desk(filePath ? fname(filePath) : baseName() + '.hydraulik'), filters:FILTER}); if (!p) return false; if (!/\.hydraulik$/i.test(p)) p += '.hydraulik'; }
       await T.fs.writeTextFile(p, serialize()); filePath = p;
     } else download(baseName() + '.hydraulik', serialize(), 'application/json');
     dirty = false; updTitle(); autosave(); toast('Gespeichert'); return true;
@@ -2182,7 +2195,7 @@ async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); file
 async function cmdOpen() {
   if (!(await okToLeave())) return;
   try {
-    if (T && T.dialog && T.fs) { const p = await T.dialog.open({multiple:false, filters:[...FILTER, {name:'Alle Dateien', extensions:['*']}]}); if (!p) return; const path = typeof p === 'string' ? p : p.path; load(await T.fs.readTextFile(path), path); toast('Geöffnet'); autosave(); }
+    if (T && T.dialog && T.fs) { const p = await T.dialog.open({multiple:false, defaultPath:await desk(), filters:[...FILTER, {name:'Alle Dateien', extensions:['*']}]}); if (!p) return; const path = typeof p === 'string' ? p : p.path; load(await T.fs.readTextFile(path), path); toast('Geöffnet'); autosave(); }
     else $('#fileIn').click();
   } catch (e) { toast('Öffnen fehlgeschlagen: ' + e, 'err'); }
 }
