@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Hydraulikschema",
+  "version": "1.0.0",
+  "identifier": "com.stefantappeiner.hydraulikschema",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Hydraulikschema",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "German"
+        ]
+      }
+    },
+    "shortDescription": "Hydraulikschemata zeichnen und Materialliste erstellen",
+    "publisher": "Stefan Tappeiner"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUxQ0UzNzFENzU3QzYwM0IKUldRN1lIeDFIVGZPVVNJWEpvZWJuT2VnV1pxc3NDYmw0OXdRNWhWbXJGZTQ0Mi9VeGxvQXZRNFIK",
+      "endpoints": [
+        "https://github.com/stefantappeiner/hydraulikschema/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

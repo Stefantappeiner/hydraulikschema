@@ -1,0 +1,21 @@
+# Hydraulikschema
+
+Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit automatischer Materialliste.
+
+- Symbole anklicken und auf die Fläche setzen, Leitungen rechtwinklig zeichnen (Vorlauf, Rücklauf, Kaltwasser, Warmwasser, Zirkulation, Solar)
+- Leitungen hängen an den Anschlüssen und wandern beim Verschieben mit
+- Materialliste: Bauteile werden gezählt, Rohrlängen nach Maßstab summiert, Bögen und T-Stücke automatisch, eigene Positionen
+- Export CSV (Excel), Drucken / PDF mit Schriftfeld
+- Projekte als `.hydraulik`-Datei speichern und öffnen
+
+## Tastenkürzel
+V Auswahl · L Leitung · T Text · R drehen · M spiegeln · Entf löschen · Strg+Z/Y · Strg+D duplizieren · Strg+S speichern · Esc abbrechen · Mausrad zoomen · Leertaste oder mittlere Maustaste + ziehen = verschieben
+
+## Neue Version veröffentlichen
+1. Version in `src-tauri/tauri.conf.json` erhöhen (z. B. 1.0.1).
+2. Änderung auf `main` hochladen – der Build startet automatisch und legt Tag und Release selbst an.
+3. Installierte Apps bieten das Update beim nächsten Start an.
+
+## Einmalig einrichten (GitHub → Settings → Secrets and variables → Actions)
+- `TAURI_SIGNING_PRIVATE_KEY` = Inhalt der Datei `hydraulikschema.key` (NICHT ins Repository hochladen)
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` wird nicht gebraucht (Schlüssel hat kein Passwort) – nicht anlegen
