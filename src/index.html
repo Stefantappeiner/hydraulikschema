@@ -1768,13 +1768,14 @@ function renderVert() {
   if (vertTab === 'heat') {
     h += abgleichHtml();
     v.circuits.forEach((c, i) => {
-      h += `<div class="card" style="margin-bottom:12px"><div style="display:grid;grid-template-columns:60px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto 34px;gap:8px;align-items:end">
+      h += `<div class="card" style="margin-bottom:12px"><div style="display:grid;grid-template-columns:60px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto auto 34px;gap:8px;align-items:end">
         <b style="padding-bottom:8px">HKR${i + 1}</b>
         <label class="fld">Heizkreis<input data-c="${i}" data-ck="name" value="${esc(c.name)}" placeholder="z. B. Fußbodenheizung"></label>
         <label class="fld">Pumpengruppe<select data-c="${i}" data-ck="art">${opt({u:'ungemischt', m:'gemischt'}, c.art)}</select></label>
         <label class="fld">Dimension<input data-c="${i}" data-ck="dim" value="${esc(c.dim)}" list="dlDimV"></label>
         <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:4px"><label class="chk" style="white-space:nowrap"><input type="checkbox" data-ckw="${i}"${c.wmz ? ' checked' : ''}>Kalorienzähler an der Pumpengruppe</label>
         <label class="chk" style="white-space:nowrap" title="Heiz-/Kühlwasser im 2-Leiter-System"><input type="checkbox" data-ckb="${i}"${c.kuehl ? ' checked' : ''}>kühlt mit</label></div>
+        <div class="grp" style="gap:4px;flex-wrap:nowrap"><button class="btn icon" data-cmv="${i}" data-dir="-1" type="button" aria-label="Kreis nach oben" title="nach oben"${i === 0 ? ' disabled' : ''}>▲</button><button class="btn icon" data-cmv="${i}" data-dir="1" type="button" aria-label="Kreis nach unten" title="nach unten"${i === v.circuits.length - 1 ? ' disabled' : ''}>▼</button></div>
         <button class="btn icon danger" data-cd="${i}" type="button" aria-label="Heizkreis löschen" title="Heizkreis löschen">✕</button></div>
         <div style="overflow-x:auto"><table class="t"><thead><tr><th style="width:15%">Geschoss</th><th style="width:20%">Verteiler / Verbraucher</th><th style="width:10%">Anzahl</th><th style="width:37%">Räume (mit Komma getrennt)</th><th style="width:12%">Kalorienzähler</th><th style="width:6%"><span style="position:absolute;left:-9999px">Löschen</span></th></tr></thead><tbody>
         ${(c.ziele || []).map((z, j) => `<tr><td><select data-c="${i}" data-z="${j}" data-zk="floor" aria-label="Geschoss">${opt(floorsFrom(hr), z.floor)}</select></td>
@@ -1841,7 +1842,7 @@ function renderVert() {
       ${[['sheet', 'eigenes Blatt „Wasserverteilungsplan“'], ['heat', 'im Heizungsplan mit einzeichnen'], ['none', 'kein Wasserplan']].map(([k, t]) => `<label class="chk"><input type="radio" name="wmode" value="${k}"${w.mode === k ? ' checked' : ''}>${t}</label>`).join('')}
       <label class="chk"><input type="checkbox" id="gOn"${v.gas.mode === 'sheet' ? ' checked' : ''}>Gasverteilungsplan</label></div>
     <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">Schema und Pläne erzeugen</button>
-    <button class="btn" id="vBack" type="button" style="justify-content:center">Schließen (ohne Erzeugen)</button>
+    <button class="btn" id="vBack" type="button" style="justify-content:center">${doc.items.length ? 'Schließen (ohne Erzeugen)' : 'Ohne Assistent selbst zeichnen'}</button>
     <p class="note" style="margin:0">Erzeugen ersetzt das Schema und die angehakten Planblätter – Änderungen von Hand darauf gehen verloren (Strg+Z macht es rückgängig). Wasserzähler und Kalorienzähler kommen in die Materialliste; der Hauptwasserzähler gehört dem Netzbetreiber und wird nicht mitgezählt.</p>
   </aside></div>`;
   const W = $('#vertView'); const st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
@@ -1863,6 +1864,8 @@ function renderVert() {
   abgleichBind(W); abgleichDot();
   W.querySelectorAll('[data-ckw]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckw].wmz = f.checked; commit(); upd(); }));
   W.querySelectorAll('[data-ckb]').forEach(f => f.addEventListener('change', () => { v.circuits[+f.dataset.ckb].kuehl = f.checked; commit(); upd(); }));
+  W.querySelectorAll('[data-cmv]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.cmv, j = i + Number(b.dataset.dir), cs = v.circuits;
+    if (j < 0 || j >= cs.length) return; [cs[i], cs[j]] = [cs[j], cs[i]]; commit(); renderVert(); }));
   W.querySelectorAll('[data-cd]').forEach(b => b.addEventListener('click', () => { v.circuits.splice(+b.dataset.cd, 1); commit(); renderVert(); }));
   W.querySelectorAll('[data-zd]').forEach(b => b.addEventListener('click', () => { v.circuits[+b.dataset.c].ziele.splice(+b.dataset.zd, 1); commit(); renderVert(); }));
   W.querySelectorAll('[data-za]').forEach(b => b.addEventListener('click', () => { const c = v.circuits[+b.dataset.za]; (c.ziele = c.ziele || []).push({floor:Math.min(F - 1, hr + 1), typ:'fbhv', n:6, raeume:'', wmz:false}); commit(); renderVert(); }));
@@ -2491,7 +2494,7 @@ let closing = null;
 const ask = () => new Promise(r => { closing = r; $('#dlg').style.display = 'flex'; $('#dlgS').focus(); });
 ['#dlgS', '#dlgN', '#dlgC'].forEach((s, i) => $(s).addEventListener('click', () => { $('#dlg').style.display = 'none'; closing && closing(['save', 'discard', 'cancel'][i]); closing = null; }));
 async function okToLeave() { if (!dirty) return true; const a = await ask(); if (a === 'cancel') return false; if (a === 'save') return await save(false); return true; }
-async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; resetHistory(); dirty = false; updTitle(); showView('schema'); fit(); }
+async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; resetHistory(); dirty = false; updTitle(); vertOpen = true; vertTab = 'bau'; showView('schema'); fit(); }
 async function cmdOpen() {
   if (!(await okToLeave())) return;
   try {
@@ -2601,6 +2604,7 @@ if (T && T.app) T.app.getVersion().then(v => $('#ver').textContent = 'Version ' 
     if (a && a.doc && Array.isArray(a.doc.items)) { load(JSON.stringify(a.doc), a.filePath); dirty = !!a.dirty; updTitle(); if (dirty) toast('Ungespeicherte Änderungen wiederhergestellt'); }
   } catch (e) {}
   renderMedia(); renderPal(); resetHistory(); updTitle(); renderAll();
+  if (!doc.items.length && !doc.items2.length && !doc.items3.length && !doc.items4.length) { vertOpen = true; vertTab = 'bau'; showView('schema'); }   // leeres Projekt: zuerst der Assistent
   requestAnimationFrame(fit);
 })();
 </script>
