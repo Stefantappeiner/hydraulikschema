@@ -51,8 +51,30 @@ header{background:#fff;border-bottom:1px solid var(--line);padding:8px 14px;disp
 #stage{flex:1;position:relative;min-width:0;display:flex;flex-direction:column}
 #cv{flex:1;display:block;width:100%;height:100%;background:#fff;touch-action:none;outline:none}
 #cv.pan{cursor:grab}#cv.panning{cursor:grabbing}#cv.place,#cv.pipe,#cv.text{cursor:crosshair}
-#status{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px 14px;background:#fff;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
-#status .r{margin-left:auto}
+#status{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:4px 10px;background:#fffffff0;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--mut);max-width:calc(100% - 20px)}
+#status input{width:58px;height:24px;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
+#status #sSaved:empty{display:none}
+.dd{position:relative}
+.ddm{position:absolute;top:40px;left:0;z-index:60;min-width:240px;background:#fff;border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px #1b223026;padding:5px;display:flex;flex-direction:column;gap:1px}
+.ddm[hidden]{display:none}
+.ddm .btn{border:0;justify-content:flex-start;width:100%;height:34px;background:transparent}
+.ddm .btn:hover{background:var(--soft)}
+.ddm hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.ddm .meta{font-size:11px;color:var(--mut);padding:4px 10px}
+.seg{display:flex;gap:2px;background:#eef1f5;border-radius:8px;padding:2px}
+.seg .btn{border-color:transparent;background:transparent;height:30px}
+.seg .btn.on{background:#fff;border-color:var(--line);box-shadow:0 1px 2px #0001}
+#helpPop{position:absolute;right:14px;top:6px;z-index:40;width:340px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #1b223026;padding:12px 14px;font-size:13px;line-height:1.5}
+#helpPop[hidden]{display:none}
+.pgh{cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #eef0f4;user-select:none}
+.pgh.first{border-top:0}
+.pgh.mut{color:#a7aebb}
+.rec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:2px 0 6px}
+.rec .pi{flex-direction:column;gap:3px;min-height:0;padding:6px 2px;border:1px solid #e6e9ef;font-size:10.5px;text-align:center;line-height:1.2;word-break:break-word}
+.rec .pi svg{width:28px;height:28px}
+details.more summary{cursor:pointer;color:var(--blue);font-size:12px;font-weight:600}
+details.more[open] summary{margin-bottom:10px}
+details.more>div{display:flex;flex-direction:column;gap:12px}
 #hint{position:absolute;left:12px;top:10px;background:#1b2230e6;color:#fff;border-radius:7px;padding:6px 10px;font-size:12px;pointer-events:none;display:none;max-width:70%}
 #props{width:280px;flex:none;background:#fff;border-left:1px solid var(--line);padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
 .ph{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
@@ -154,10 +176,17 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
       <div><h1>Hydraulikschema</h1><div class="sub" id="docName">Neues Schema</div></div>
     </div>
     <div class="grp">
-      <button class="btn" id="bNew" type="button" title="Strg+N">Neu</button>
-      <button class="btn" id="bOpen" type="button" title="Strg+O">Öffnen</button>
+      <div class="dd"><button class="btn" id="bFile" type="button" aria-haspopup="true" aria-expanded="false">Datei ▾</button>
+        <div class="ddm" id="fileMenu" hidden>
+          <button class="btn" id="bNew" type="button">Neu <kbd style="margin-left:auto">Strg+N</kbd></button>
+          <button class="btn" id="bOpen" type="button">Öffnen … <kbd style="margin-left:auto">Strg+O</kbd></button>
+          <button class="btn" id="bSaveAs" type="button">Speichern unter …</button>
+          <hr><button class="btn" id="bTpl" type="button">Vorlagen …</button>
+          <button class="btn" id="bCsv" type="button">Materialliste als CSV (Excel) …</button>
+          <button class="btn" id="bPrint" type="button">Drucken / PDF <kbd style="margin-left:auto">Strg+P</kbd></button>
+          <hr><div class="meta" id="ver"></div>
+        </div></div>
       <button class="btn pri" id="bSave" type="button" title="Strg+S">Speichern</button>
-      <button class="btn" id="bSaveAs" type="button">Speichern unter</button>
     </div>
     <div class="grp">
       <button class="btn icon" id="bUndo" type="button" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -167,26 +196,26 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
       <button type="button" id="tSchema" class="on">Schema</button>
       <button type="button" id="tVert">Verteilungsplan</button>
       <button type="button" id="tList">Materialliste</button>
-      <button type="button" id="tPrint">Druckvorschau</button>
+      <button type="button" id="tPrint">Druck</button>
     </nav>
-    <div class="grp">
-      <button class="btn" id="bCsv" type="button">Export CSV</button>
-      <button class="btn" id="bPrint" type="button" title="Strg+P">Drucken / PDF</button>
-    </div>
+    <button class="btn" id="bSA" type="button" style="border-color:var(--blue);color:var(--blue)">✦ Anlagen-Assistent</button>
   </header>
-  <div id="toolbar">
-    <span class="lbl">Werkzeug</span>
-    <button class="btn on" data-tool="select" type="button">Auswahl <kbd>V</kbd></button>
-    <button class="btn" data-tool="pipe" type="button">Leitung <kbd>L</kbd></button>
-    <button class="btn" data-tool="text" type="button">Text <kbd>T</kbd></button>
+  <div id="toolbar" style="position:relative">
+    <span class="seg"><button class="btn on" data-tool="select" type="button" title="Auswahl (V)">Auswahl</button>
+    <button class="btn" data-tool="pipe" type="button" title="Leitung zeichnen (L)">Leitung</button>
+    <button class="btn" data-tool="text" type="button" title="Text (T)">Text</button></span>
     <span class="sep"></span>
-    <span class="lbl">Leitungsart</span>
     <span class="grp" id="media"></span>
-    <span class="sep"></span>
-    <button class="btn" id="bFit" type="button" title="Alles zeigen (F)">Alles zeigen</button>
-    <button class="btn pri" id="bSA" type="button">Anlagen-Assistent</button>
     <span class="grp" id="planSw" style="display:none"><button class="btn" data-pk2="items2" type="button">Heizung</button><button class="btn" data-pk2="items3" type="button">Wasser</button><button class="btn" data-pk2="items4" type="button">Gas</button></span>
     <button class="btn pri" id="bAsst" type="button" style="display:none">Anlagen-Assistent</button>
+    <span style="flex:1"></span>
+    <button class="btn icon" id="bFit" type="button" title="Alles zeigen (F)" aria-label="Alles zeigen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="btn icon" id="bHelp" type="button" title="Hilfe" aria-label="Hilfe" aria-expanded="false">?</button>
+    <div id="helpPop" hidden><b>So geht's</b><br>Symbol links anklicken (oder ziehen), dann auf die Fläche klicken.<br>
+      <b>L</b> Leitung zeichnen – rastet an den Anschlüssen ein. Leitungen hängen an den Bauteilen und wandern beim Verschieben mit.<br>
+      Leitung anklicken: Strecke ziehen = parallel verschieben, Endpunkt ziehen = neu anschließen.<br>
+      <b>V</b> Auswahl · <b>T</b> Text · <b>R</b> drehen · <b>M</b> spiegeln · <b>Entf</b> löschen · <b>Strg+D</b> duplizieren · Pfeiltasten verschieben · <b>F</b> alles zeigen<br>
+      Mausrad zoomen · Leertaste, rechte oder mittlere Maustaste + ziehen = Ansicht verschieben</div>
   </div>
   <div id="main">
     <aside id="pal" aria-label="Symbole">
@@ -202,7 +231,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
         <g id="world"></g>
       </svg>
       <div id="hint"></div>
-      <div id="status"><span id="sScale"></span><span id="sZoom"></span><span id="sPos"></span><span class="r" id="sSaved"></span><span id="ver"></span></div>
+      <div id="status"><label title="Maßstab: wie viele Meter ein Rasterkästchen sind">1 Raster = <input id="sScaleIn" type="number" min="0.05" step="0.05" aria-label="Maßstab in Meter je Rasterkästchen"> m</label><span id="sZoom"></span><span id="sCount"></span><span id="sSaved"></span><span id="sScale" hidden></span><span id="sPos" hidden></span></div>
     </div>
     <aside id="props" aria-label="Eigenschaften"></aside>
     <div id="listView"></div>
@@ -903,6 +932,7 @@ function finishPipe() {
 function arm(s) {
   if (placing === s) { disarm(); return; }
   finishPipe(); setTool('select'); placing = s; cv.classList.add('place');
+  recentSym = [s, ...recentSym.filter(k => k !== s)].slice(0, 6); lsSet('hs-recent', recentSym);
   hint(SYM[s].n + ': auf die Fläche klicken · über einer Leitung = einsetzen · Alt = frei setzen · Esc = abbrechen'); renderPal();
 }
 function disarm() { placing = null; preview = ''; cv.classList.remove('place'); hint(''); renderPal(); render(); }
@@ -1036,17 +1066,26 @@ function setTool(t) {
 }
 function hint(t) { const h = $('#hint'); h.textContent = t; h.style.display = t ? 'block' : 'none'; }
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+let recentMedia = (() => { try { return JSON.parse(localStorage.getItem('hs-media') || '[]'); } catch (e) { return []; } })();
+const MEDIA_QUICK = ['vl', 'rl', 'kw', 'ww'];
+const mediaSw = m => `<span class="sw" style="background:${m.c2 ? `repeating-linear-gradient(90deg,${m.c} 0 5px,${m.c2} 5px 10px)` : m.c}"></span>`;
 function renderMedia() {
-  $('#media').innerHTML = Object.entries(MEDIA).filter(([k, m]) => !m.old || allItems().some(i => i.m === k)).map(([k, m]) => `<button class="btn${k === medium ? ' on' : ''}" data-m="${k}" type="button"><span class="sw" style="background:${m.c2 ? `repeating-linear-gradient(90deg,${m.c} 0 5px,${m.c2} 5px 10px)` : m.c}"></span>${m.n}</button>`).join('');
+  const avail = Object.keys(MEDIA).filter(k => !MEDIA[k].old || allItems().some(i => i.m === k));
+  const quick = [...new Set([...MEDIA_QUICK, ...recentMedia.filter(k => avail.includes(k)).slice(0, 2), ...(avail.includes(medium) ? [medium] : [])])];
+  const rest = avail.filter(k => !quick.includes(k));
+  $('#media').innerHTML = quick.map(k => `<button class="btn${k === medium ? ' on' : ''}" data-m="${k}" type="button" title="${esc(MEDIA[k].n)}">${mediaSw(MEDIA[k])}${MEDIA[k].n}</button>`).join('')
+    + (rest.length ? `<div class="dd"><button class="btn" id="mMore" type="button" aria-haspopup="true">weitere ▾</button><div class="ddm" id="mMenu" hidden>${rest.map(k => `<button class="btn" data-m="${k}" type="button">${mediaSw(MEDIA[k])}${MEDIA[k].n}</button>`).join('')}</div></div>` : '');
+  const mm = $('#mMenu');
+  $('#mMore')?.addEventListener('click', e => { e.stopPropagation(); mm.hidden = !mm.hidden; });
   $('#media').querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => {
     medium = b.dataset.m;
+    if (!MEDIA_QUICK.includes(medium)) { recentMedia = [medium, ...recentMedia.filter(k => k !== medium)].slice(0, 2); try { localStorage.setItem('hs-media', JSON.stringify(recentMedia)); } catch (e) {} }
     const ps = [...sel].map(byId).filter(i => i && i.t === 'pipe');
     if (ps.length && tool === 'select') { ps.forEach(p => p.m = medium); commit(); renderAll(); }
     else if (tool !== 'pipe') setTool('pipe');
     renderMedia();
   }));
 }
-
 // ------------------------------------------------------------------ Symbolleiste links
 function symIcon(s) {
   const d = geo({s, cfg:SYM[s].cfg0}), pad = 8;
@@ -1054,15 +1093,25 @@ function symIcon(s) {
   const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad, sz = Math.max(x1 - x0, y1 - y0);
   return `<svg viewBox="${(x0 + x1) / 2 - sz / 2} ${(y0 + y1) / 2 - sz / 2} ${sz} ${sz}" aria-hidden="true"><style>${SYM_CSS}</style><g class="sym">${d.d}</g></svg>`;
 }
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let palOpen = new Set(lsGet('hs-pal', [])), recentSym = lsGet('hs-recent', ['pumpe', 'kh', 'hk', 'mv3', 'fbhv', 'mag']).filter(k => SYM[k]);
+const usesGroup = g => g === 'kue' ? (doc.sa.betrieb || 'heiz') !== 'heiz' || allItems().some(i => i.t === 'comp' && SYM[i.s]?.g === 'kue' || COLD.has(i.m))
+  : g === 'gas' ? allItems().some(i => i.t === 'comp' && SYM[i.s]?.g === 'gas' || i.m === 'gas') : true;
 function renderPal() {
   const q = $('#palQ').value.trim().toLowerCase();
+  const item = (k, cls = '') => `<button class="pi${placing === k ? ' on' : ''}${cls}" data-s="${k}" draggable="true" type="button" title="${esc(SYM[k].n)}">${symIcon(k)}<span>${esc(SYM[k].n)}</span></button>`;
   let h = '';
+  if (!q && recentSym.length) h += `<div class="pgh first" data-pg="_rec">Zuletzt verwendet<span>${palOpen.has('_rec!') ? '▸' : '▾'}</span></div>${palOpen.has('_rec!') ? '' : `<div class="rec">${recentSym.slice(0, 6).map(k => item(k)).join('')}</div>`}`;
   for (const [g, gn] of Object.entries(GROUPS)) {
     const list = SYM_ORDER.filter(k => SYM[k].g === g && (!q || SYM[k].n.toLowerCase().includes(q)));
     if (!list.length) continue;
-    h += `<div class="pgh">${gn}</div>` + list.map(k => `<button class="pi${placing === k ? ' on' : ''}" data-s="${k}" draggable="true" type="button">${symIcon(k)}<span>${esc(SYM[k].n)}</span></button>`).join('');
+    const open = q || palOpen.has(g);
+    h += `<div class="pgh${!q && !usesGroup(g) ? ' mut' : ''}" data-pg="${g}" role="button" aria-expanded="${!!open}">${gn}<span>${open ? '▾' : '▸'}</span></div>` + (open ? list.map(k => item(k)).join('') : '');
   }
   $('#palList').innerHTML = h || '<div class="note" style="margin-top:8px">Kein Symbol gefunden.</div>';
+  $('#palList').querySelectorAll('[data-pg]').forEach(d => d.addEventListener('click', () => { const g = d.dataset.pg === '_rec' ? '_rec!' : d.dataset.pg;
+    palOpen.has(g) ? palOpen.delete(g) : palOpen.add(g); lsSet('hs-pal', [...palOpen]); renderPal(); }));
   $('#palList').querySelectorAll('[data-s]').forEach(b => {
     b.addEventListener('click', () => arm(b.dataset.s));
     b.addEventListener('dragstart', e => { dragSym = b.dataset.s; e.dataTransfer.setData('text/plain', b.dataset.s); e.dataTransfer.effectAllowed = 'copy'; });
@@ -1086,25 +1135,18 @@ function fieldHtml(items, k, label, opt = {}) {
 function renderProps() {
   const P = $('#props'), items = [...sel].map(byId).filter(Boolean);
   let h = '';
-  if (!items.length) {
-    h = `<div><div class="ph">Eigenschaften</div><h2>Nichts ausgewählt</h2></div>
-      <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="pScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
-      <div class="note"><b>So geht's</b><br>Symbol links anklicken (oder ziehen), dann auf die Fläche klicken.<br>
-      <b>L</b> Leitung zeichnen – rastet an den Anschlüssen ein. Leitungen hängen an den Bauteilen und wandern beim Verschieben mit.<br>
-      Leitung anklicken: Strecke ziehen = parallel verschieben, Endpunkt ziehen = neu anschließen.<br>
-      <b>R</b> drehen · <b>M</b> spiegeln · <b>Entf</b> löschen · <b>Strg+D</b> duplizieren · Pfeiltasten verschieben<br>
-      Mausrad zoomen · Leertaste, rechte oder mittlere Maustaste + ziehen = Ansicht verschieben</div>
-      <div class="note">${IT().filter(i => i.t === 'comp').length} Bauteile · ${IT().filter(i => i.t === 'pipe').length} Leitungen</div>`;
-  } else if (items.every(i => i.t === 'comp')) {
+  P.style.display = items.length && (view === 'schema' || view === 'plan') && !vertOpen ? '' : 'none';   // ohne Auswahl eingeklappt
+  if (!items.length) { P.innerHTML = ''; return; }
+  else if (items.every(i => i.t === 'comp')) {
     const one = items.length === 1 ? items[0] : null, s = common(items, 's');
     h = `<div><div class="ph">${one ? 'Bauteil' : items.length + ' Bauteile'}</div><h2>${s ? esc(SYM[s].n) : 'Mehrere Bauteile'}</h2></div>
       ${fieldHtml(items, 'name', 'Bezeichnung (Materialliste)')}
+      <div class="row2">${fieldHtml(items, 'qty', 'Anzahl')}${fieldHtml(items, 'dim', 'Dimension', {list:'dlDim'})}</div>
+      <details class="more"><summary>Weitere Angaben</summary><div>
       ${fieldHtml(items, 'label', 'Beschriftung im Plan')}
       ${fieldHtml(items, 'sub', 'Zusatztext im Plan', {ph:'z. B. 24 kW, 300 l'})}
-      ${fieldHtml(items, 'dim', 'Dimension', {list:'dlDim'})}
       ${fieldHtml(items, 'typ', 'Hersteller / Typ')}
-      <div class="row2">${fieldHtml(items, 'qty', 'Anzahl je Symbol')}<div></div></div>
-      <label class="chk"><input type="checkbox" id="pInList"${items.every(i => i.inList !== false) ? ' checked' : ''}>In Materialliste</label>
+      <label class="chk"><input type="checkbox" id="pInList"${items.every(i => i.inList !== false) ? ' checked' : ''}>In Materialliste</label></div></details>
       ${one ? cfgHtml(one) : ''}
       <div class="grp"><button class="btn" id="pRot" type="button">Drehen <kbd>R</kbd></button><button class="btn" id="pMir" type="button">Spiegeln <kbd>M</kbd></button><button class="btn danger" id="pDel" type="button">Löschen</button></div>
       ${dl('dlDim', DIMS)}`;
@@ -2520,8 +2562,7 @@ function showView(v) {
   $('#listView').style.display = v === 'list' ? 'block' : 'none';
   $('#vertView').style.display = asst ? 'block' : 'none';
   $('#saView').style.display = 'none';
-  $('#bSA').style.display = v === 'schema' ? '' : 'none';
-  $('#bAsst').style.display = v === 'plan' ? '' : 'none';
+  $('#bAsst').style.display = 'none';
   $('#planSw').style.display = v === 'plan' && (doc.items3.length || doc.items4.length) ? '' : 'none';
   $('#planSw').querySelectorAll('[data-pk2]').forEach(b => { b.classList.toggle('on', b.dataset.pk2 === planKey); b.style.display = (doc[b.dataset.pk2] || []).length ? '' : 'none'; });
   if (!canvasView || asst) { disarm(); finishPipe(); }
@@ -2531,7 +2572,7 @@ function showView(v) {
 $('#tPrint').addEventListener('click', () => showView('print'));
 $('#tSchema').addEventListener('click', () => { vertOpen = false; showView('schema'); }); $('#tVert').addEventListener('click', () => { vertOpen = false; showView('plan'); }); $('#tList').addEventListener('click', () => showView('list'));
 $('#bAsst').addEventListener('click', () => { vertOpen = true; showView('plan'); });
-$('#bSA').addEventListener('click', () => { vertOpen = true; showView('schema'); });
+$('#bSA').addEventListener('click', () => { vertOpen = true; showView(view === 'plan' ? 'plan' : 'schema'); });
 $('#planSw').querySelectorAll('[data-pk2]').forEach(b => b.addEventListener('click', () => { planKey = b.dataset.pk2; vertOpen = false; showView('plan'); }));
 
 // ------------------------------------------------------------------ Tastatur
@@ -2567,7 +2608,17 @@ addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.clas
 
 // ------------------------------------------------------------------ Allgemein
 function toast(msg, kind = '') { const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; $('#toasts').appendChild(d); setTimeout(() => d.remove(), kind === 'err' ? 7000 : 3000); }
-function updStatus() { $('#sScale').textContent = 'Maßstab: 1 Raster = ' + fmt(doc.settings.scale, 2) + ' m'; }
+function updStatus() { const si = $('#sScaleIn'); if (si && document.activeElement !== si) si.value = doc.settings.scale;
+  $('#sCount').textContent = IT().filter(i => i.t === 'comp').length + ' Bauteile · ' + IT().filter(i => i.t === 'pipe').length + ' Leitungen'; }
+$('#sScaleIn').addEventListener('change', e => { const v = Number(e.target.value); if (v > 0) { doc.settings.scale = v; commit(); renderAll(); } });
+// Menüs: Datei, weitere Leitungsarten, Hilfe
+const closeMenus = () => { $('#fileMenu').hidden = true; $('#bFile').setAttribute('aria-expanded', 'false'); const m = $('#mMenu'); if (m) m.hidden = true; $('#helpPop').hidden = true; };
+$('#bFile').addEventListener('click', e => { e.stopPropagation(); const o = $('#fileMenu').hidden; closeMenus(); $('#fileMenu').hidden = !o; $('#bFile').setAttribute('aria-expanded', String(o)); });
+$('#fileMenu').addEventListener('click', () => closeMenus());
+$('#bHelp').addEventListener('click', e => { e.stopPropagation(); const o = $('#helpPop').hidden; closeMenus(); $('#helpPop').hidden = !o; });
+document.addEventListener('click', e => { if (!e.target.closest('.dd') && !e.target.closest('#helpPop') && e.target.id !== 'bHelp') closeMenus(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+$('#bTpl').addEventListener('click', () => { vertTab = 'make'; vertOpen = true; showView(view === 'plan' ? 'plan' : 'schema'); });
 function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'print') openPreview(); if (vertOpen && (view === 'plan' || view === 'schema')) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; abgleichDot(); }
 addEventListener('resize', () => render());
 
