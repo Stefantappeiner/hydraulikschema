@@ -291,6 +291,18 @@ function vertGeo(c, fbh) {
 const KHV = (x, y) => `<path class="f" d="M${x - 10} ${y - 10}H${x + 10}L${x - 10} ${y + 10}H${x + 10}Z"/><circle class="k" cx="${x}" cy="${y}" r="3"/>`;
 const HKG_BOX = '<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#f7f8fa" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100"/>' + KHV(-20, -70) + KHV(20, -70);
 const SPEICHER_UI = {kind:'sp'};
+// Warmwassermischer (Verbrühschutz): links Warmwasser, unten Kaltwasser, rechts Mischwasser
+function wwmGeo(c) {
+  const el = c.art === 'elektro';
+  const act = el ? '<path d="M0 0v-12"/><rect class="f" x="-9" y="-28" width="18" height="16"/><text y="-16" font-size="11">M</text>'
+                 : '<path d="M0 0v-10"/><rect class="f" x="-10" y="-26" width="20" height="14" rx="7"/><text y="-15" font-size="10">T</text>';
+  return {w:40, h:40, ports:[[-20,0,'WW'],[20,0,'MW'],[0,20,'KW']],
+    d:'<path d="M-20 0h2M18 0h2M0 18v2"/><path class="f" d="' + BT + '"/><path class="f" d="M0 0L-10 18H10Z"/>' + act
+      + '<text x="-15" y="-8" font-size="7" style="fill:#e0611f">WW</text><text x="15" y="-8" font-size="7" style="fill:#7b3fc4">MW</text><text x="17" y="20" font-size="7" style="fill:#2e8b3a">KW</text>'};
+}
+const WWM = {g:'arm', pre:'WM', ui:{kind:'wwm'}, dyn:wwmGeo,
+  suffix:c => c.art === 'elektro' ? '' : `, ${c.temp} °C`,
+  parts:c => c.art === 'elektro' ? [['3-Wege-Mischventil Trinkwasser', 1, 1], ['Stellmotor', 1, 0], ['Mischwasser-Temperaturfühler', 1, 0]] : [['Thermostatischer Warmwassermischer ' + c.temp + ' °C', 1, 1]]};
 // Solarkollektor: A Flachkollektor (schräges Feld mit Absorber), B Röhrenkollektor
 function solarGeo(c) {
   const t = (x, y, s, col) => `<text x="${x}" y="${y}" font-size="10" style="fill:${col}">${s}</text>`;
@@ -358,6 +370,8 @@ const SYM = {
       + '<text x="-20" y="-106" font-size="8">RL</text><text x="20" y="-106" font-size="8">VL</text><text x="-60" y="70" font-size="8">MAG</text>',
     parts:() => [['Solarpumpe', 1, 1], ['Durchflussmesser / -begrenzer', 1, 0], ['Rückschlagventil (Schwerkraftbremse)', 1, 1], ['Sicherheitsventil Solar 6 bar', 1, 0], ['Manometer', 1, 0],
       ['Kugelhahn mit Thermometer', 2, 1], ['Füll- und Spülhahn', 2, 0], ['Luftabscheider', 1, 0], ['Anschlussset Solar-Ausdehnungsgefäß', 1, 0], ['Wärmedämmschale Solarstation', 1, 0]]},
+  wwm:{...WWM, n:'Warmwassermischer thermostatisch', cfg0:{art:'mech', temp:45}},
+  wwme:{...WWM, n:'Warmwassermischer elektromotorisch', cfg0:{art:'elektro', temp:45}},
   kh:{n:'Kugelhahn', g:'arm', w:40, h:20, pre:'', ports:[[-20,0],[20,0]],
     d:'<path d="M-20 0h2M18 0h2"/><path class="f" d="'+BT+'"/><circle class="k" r="3.5"/>'},
   rv:{n:'Rückschlagventil', g:'arm', w:40, h:20, pre:'', ports:[[-20,0],[20,0]],
@@ -1075,6 +1089,11 @@ function cfgHtml(c) {
     h += `<div class="sec"><label class="fld">Bauart<select data-cfg="bau"><option value="flach">Flachkollektor</option><option value="roehre"${cfg.bau === 'roehre' ? ' selected' : ''}>Röhrenkollektor</option></select></label>
       <div class="row2"><label class="fld">Anzahl Kollektoren<input data-cfg="anz" type="number" min="1" max="50" value="${esc(cfg.anz || 1)}"></label>
       <label class="fld">Fläche je Kollektor (m²)<input data-cfg="fl" value="${esc(cfg.fl || '')}" placeholder="z. B. 2,5"></label></div></div>`;
+  }
+  if (S.ui?.kind === 'wwm') {
+    h += `<div class="sec"><label class="fld">Ansteuerung<select data-cfg="art"><option value="mech">mechanisch (thermostatisch)</option><option value="elektro"${cfg.art === 'elektro' ? ' selected' : ''}>elektromotorisch (Stellmotor)</option></select></label>
+      ${cfg.art !== 'elektro' ? `<label class="fld">Mischwassertemperatur<select data-cfg="temp">${[35, 40, 45, 50, 55, 60, 65].map(t => `<option value="${t}"${t === Number(cfg.temp) ? ' selected' : ''}>${t} °C</option>`).join('')}</select></label>` : ''}
+      <div class="note" style="padding:6px 10px">Links Warmwasser, unten Kaltwasser, rechts Mischwasser. Lässt sich direkt in eine Warmwasserleitung einsetzen.</div></div>`;
   }
   if (S.ui?.kind === 'rla') {
     h += `<div class="sec"><label class="fld">Anhebeventil<select data-cfg="ventil"><option value="thermo">Thermisch (fester Wert)</option><option value="motor"${cfg.ventil === 'motor' ? ' selected' : ''}>3-Wege-Mischer mit Stellmotor</option></select></label>
