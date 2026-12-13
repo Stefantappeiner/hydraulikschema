@@ -296,7 +296,7 @@ const SYM = {
   puffer:{n:'Pufferspeicher', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[0,3,6], R:[0,3,6], T:[], B:[], coils:[]}},
   wws:{n:'Warmwasserspeicher', g:'erz', pre:'WS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:160, r:18, L:[2,5], R:[0,3,6], T:[], B:[], coils:[{side:'L', a:2, b:5}]}},
   hyg:{n:'Hygienespeicher (Trinkwasserwendel)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:200, r:18, L:[0,4,8], R:[0,8], T:[], B:[], coils:[{side:'R', a:0, b:8, typ:'tw'}]}},
-  kombi:{n:'Kombispeicher (Solar + Trinkwasser)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:80, h:240, r:18, L:[0,3,6,7,10], R:[0,10], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, {side:'L', a:7, b:10, typ:'hz'}]}},
+  kombi:{n:'Kombispeicher (Solar + Trinkwasser)', g:'erz', pre:'PS', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:120, h:240, r:18, L:[0,3,6,7,10], R:[0,10], T:[], B:[], coils:[{side:'R', a:0, b:10, typ:'tw'}, {side:'L', a:7, b:10, typ:'hz'}]}},
   hp:{n:'Elektro-Heizpatrone', g:'erz', w:80, h:24, pre:'EH', ports:[[-20,0]],
     d:'<rect class="f" x="-40" y="-11" width="20" height="22" rx="2"/><text y="4" x="-30" font-size="11">E</text><path class="d" d="M-20 0h8l4-6 6 12 6-12 6 12 6-12 6 12 6-12 4 6h6"/>'},
   wt:{n:'Plattenwärmetauscher', g:'erz', w:40, h:80, pre:'WT', ports:[[-40,-20],[-40,20],[40,-20],[40,20]],
@@ -304,6 +304,15 @@ const SYM = {
   weiche:{n:'Hydraulische Weiche', g:'erz', pre:'HW', ui:SPEICHER_UI, dyn:speicherGeo, cfg0:{w:40, h:160, r:6, L:[0,6], R:[0,6], T:[], B:[], coils:[]}},
   pumpe:{n:'Pumpe', g:'arm', w:40, h:40, pre:'P', ports:[[-20,0],[20,0]],
     d:'<circle class="f" r="18"/><path class="k" d="M-9-11L18 0-9 11Z"/>'},
+  solst:{n:'Solarpumpengruppe (Solarstation)', g:'arm', w:80, h:200, pre:'SST', ports:[[-20,-100],[20,-100],[-20,100],[20,100],[-60,80]],
+    d:'<rect x="-40" y="-100" width="80" height="200" rx="4" fill="#fffbea" stroke-dasharray="5 4" style="stroke-width:1.2"/><path d="M-20 100V-100M20 100V-100M-60 80H-20"/>' + KHV(-20, -70) + KHV(20, -70)
+      + '<rect class="f" x="-27" y="-44" width="14" height="22" rx="2"/><path class="d" d="M-24-26l8-14"/>'
+      + '<circle class="f" cx="-20" cy="6" r="14"/><path class="k" d="M-28 14L-20-6-12 14Z"/><path class="k" d="M-29 46H-11L-20 32Z"/><path d="M-29 30H-11"/>'
+      + '<path class="f" d="M-46 80L-40 68-34 80Z"/><path class="d" d="M-40 68v-6l-5-2 10-4-10-4 5-2v-2"/>'
+      + '<rect class="f" x="12" y="-40" width="16" height="16" rx="8"/><path d="M20-40v-6M17-43l3-3 3 3"/><circle class="f" cx="34" cy="10" r="6"/><path class="d" d="M20 10h8M34 10l3-3"/>'
+      + '<text x="-20" y="-106" font-size="8">RL</text><text x="20" y="-106" font-size="8">VL</text><text x="-60" y="70" font-size="8">MAG</text>',
+    parts:() => [['Solarpumpe', 1, 1], ['Durchflussmesser / -begrenzer', 1, 0], ['Rückschlagventil (Schwerkraftbremse)', 1, 1], ['Sicherheitsventil Solar 6 bar', 1, 0], ['Manometer', 1, 0],
+      ['Kugelhahn mit Thermometer', 2, 1], ['Füll- und Spülhahn', 2, 0], ['Luftabscheider', 1, 0], ['Anschlussset Solar-Ausdehnungsgefäß', 1, 0], ['Wärmedämmschale Solarstation', 1, 0]]},
   kh:{n:'Kugelhahn', g:'arm', w:40, h:20, pre:'', ports:[[-20,0],[20,0]],
     d:'<path d="M-20 0h2M18 0h2"/><path class="f" d="'+BT+'"/><circle class="k" r="3.5"/>'},
   rv:{n:'Rückschlagventil', g:'arm', w:40, h:20, pre:'', ports:[[-20,0],[20,0]],
@@ -748,7 +757,7 @@ function pasteClip(off = 40) {
   for (const o of clip) {
     const n = clone(o); n.id = uid();
     if (n.t === 'pipe') n.pts = n.pts.map(q => [q[0] + off, q[1] + off]); else { n.x += off; n.y += off; }
-    if (n.t === 'comp' && n.label && SYM[n.s].pre && new RegExp('^' + SYM[n.s].pre + '\\d+$').test(n.label)) n.label = nextLabel(n.s);
+    if (n.t === 'comp' && n.label && SYM[n.s].pre && new RegExp('^' + SYM[n.s].pre + '\\d+$').test(n.label) && IT().some(i => i.t === 'comp' && i.label === n.label)) n.label = nextLabel(n.s);
     IT().push(n); ids.push(n.id);
   }
   sel = new Set(ids); clip = clip.map(o => { const n = clone(o); if (n.t === 'pipe') n.pts = n.pts.map(q => [q[0] + off, q[1] + off]); else { n.x += off; n.y += off; } return n; });
@@ -962,18 +971,28 @@ function cfgHtml(c) {
 // ------------------------------------------------------------------ Materialliste
 function splitParts(c) { const m = doc.settings.groupMode || 'one'; return m === 'parts' || (m === 'choose' && !!c.split); }
 function ceilHalf(v) { return doc.settings.roundUp ? Math.ceil(v * 2 - 1e-9) / 2 : Math.round(v * 10) / 10; }
-const listSheets = () => ['items', ...(doc.settings.planInList !== false ? ['items2'] : [])].map(k => doc[k] || []);
+const planMode = () => doc.settings.planMode || (doc.settings.planInList === false ? 'off' : 'auto');
+const listSheets = () => ['items', ...(planMode() !== 'off' ? ['items2'] : [])].map(k => doc[k] || []);
+let dupSaved = 0;   // Anzahl Bauteile, die auf beiden Blättern vorkommen und nur einmal gezählt werden
 const isReal = p => p.t === 'pipe' && !(MEDIA[p.m] || {}).deco;
 function material() {
-  const groups = [], LI = listSheets().flat();
+  const groups = [], SH = listSheets(), LI = SH.flat(), auto = planMode() === 'auto';
+  dupSaved = 0;
   for (const [g, gn] of Object.entries(GROUPS)) {
     const m = new Map();
-    const addRow = (name, typ, dim, qty, ord) => { const key = [name, typ, dim].join('|');
-      const r = m.get(key) || {name, typ, dim, qty:0, unit:'Stk', ord}; r.qty += qty; m.set(key, r); };
-    for (const c of LI) if (c.t === 'comp' && c.inList !== false && SYM[c.s].g === g) {
-      const S = SYM[c.s], cfg = cfgOf(c), n = Number(c.qty) || 1, ord = SYM_ORDER.indexOf(c.s);
-      if (S.parts && splitParts(c)) { S.parts(cfg).forEach(([pn, q, useDim], k) => addRow(pn, '', useDim ? c.dim || '' : '', q * n, ord + k / 100)); continue; }
-      addRow((c.name || S.n) + (S.suffix ? S.suffix(cfg) : ''), c.typ || '', c.dim || '', n, ord);
+    for (const items of SH) {   // je Blatt zählen; gleiche Bauteile auf Schema und Verteilungsplan nur einmal (größere Anzahl)
+      const ms = new Map();
+      const addRow = (name, typ, dim, qty, ord) => { const key = [name, typ, dim].join('|');
+        const r = ms.get(key) || {name, typ, dim, qty:0, unit:'Stk', ord}; r.qty += qty; ms.set(key, r); };
+      for (const c of items) if (c.t === 'comp' && c.inList !== false && SYM[c.s].g === g) {
+        const S = SYM[c.s], cfg = cfgOf(c), n = Number(c.qty) || 1, ord = SYM_ORDER.indexOf(c.s);
+        if (S.parts && splitParts(c)) { S.parts(cfg).forEach(([pn, q, useDim], k) => addRow(pn, '', useDim ? c.dim || '' : '', q * n, ord + k / 100)); continue; }
+        addRow((c.name || S.n) + (S.suffix ? S.suffix(cfg) : ''), c.typ || '', c.dim || '', n, ord);
+      }
+      for (const [k, r] of ms) { const e = m.get(k);
+        if (!e) m.set(k, r);
+        else if (auto) { const mx = Math.max(e.qty, r.qty); dupSaved += e.qty + r.qty - mx; e.qty = mx; }
+        else e.qty += r.qty; }
     }
     const rows = [...m.values()].sort((a, b) => a.ord - b.ord || a.name.localeCompare(b.name) || a.dim.localeCompare(b.dim));
     if (rows.length) groups.push({title:gn, rows, cols:['Bezeichnung', 'Hersteller / Typ']});
@@ -1007,6 +1026,7 @@ function renderList() {
   let h = '<div class="lwrap"><section class="lmain">';
   if (!groups.length && !doc.extra.length) h += '<div class="empty">Noch nichts gezeichnet. Die Materialliste entsteht automatisch aus dem Schema.</div>';
   else h += '<p style="margin:0;color:var(--mut)">Wird automatisch aus dem Schema erstellt. Gleiche Teile mit gleicher Bezeichnung, Dimension und gleichem Typ werden zusammengezählt. Ändern: im Schema das Bauteil anklicken.</p>';
+  if (dupSaved) h += `<p class="note" style="margin:10px 0 0">${dupSaved} Bauteil${dupSaved > 1 ? 'e kommen' : ' kommt'} im Schema und im Verteilungsplan gleich vor (gleiche Bezeichnung, Typ und Dimension) und ${dupSaved > 1 ? 'wurden' : 'wurde'} nur einmal gezählt. Einstellung unter Berechnung.</p>`;
   for (const g of groups) {
     h += `<h2 class="lh">${esc(g.title)}${g.note ? ` <span>– ${esc(g.note)}</span>` : ''}</h2><div style="overflow-x:auto"><table class="t">${head(g.cols)}<tbody>`;
     for (const r of g.rows) h += `<tr><td>${++pos}</td><td>${esc(r.name)}</td><td>${r.typ ? esc(r.typ) : '<span class="ph2">–</span>'}</td><td>${esc(r.dim) || '<span class="ph2">–</span>'}</td><td class="n">${qtyTxt(r)}</td></tr>`;
@@ -1028,7 +1048,7 @@ function renderList() {
       <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="lScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
       <label class="chk"><input type="checkbox" id="lFit"${doc.settings.fittings ? ' checked' : ''}>Bögen und T-Stücke zählen</label>
       <label class="chk"><input type="checkbox" id="lRound"${doc.settings.roundUp ? ' checked' : ''}>Rohrlängen auf 0,5 m aufrunden</label>
-      <label class="chk"><input type="checkbox" id="lPlan"${doc.settings.planInList !== false ? ' checked' : ''}>Teile vom Verteilungsplan mitzählen</label>
+      <label class="fld">Teile vom Verteilungsplan<select id="lPlan">${[['auto', 'mitzählen, gleiche Teile wie im Schema nur 1×'], ['add', 'immer dazuzählen'], ['off', 'nicht mitzählen']].map(([k, t]) => `<option value="${k}"${planMode() === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="fld">Baugruppen (Heizkreisgruppen, Verteiler)<select id="lGm">${[['one', 'als 1 Position'], ['parts', 'in Einzelteile aufgelöst'], ['choose', 'je Baugruppe wählbar']].map(([k, t]) => `<option value="${k}"${(doc.settings.groupMode || 'one') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <div class="grp"><button class="btn" id="lCsv" type="button">Export CSV (Excel)</button><button class="btn pri" id="lPrint" type="button">Drucken / PDF</button></div>
     <p class="note" style="margin:0">Der Ausdruck zeigt auf Seite 1 das Schema mit Schriftfeld, danach diese Liste. Für eine PDF-Datei im Druckfenster „Microsoft Print to PDF“ bzw. „Als PDF speichern“ wählen.</p>
@@ -1043,7 +1063,7 @@ function renderList() {
   L.querySelectorAll('[data-meta]').forEach(f => { f.addEventListener('input', () => { doc.meta[f.dataset.meta] = f.value; updTitle(); }); f.addEventListener('change', () => commit()); });
   L.querySelector('#lScale').addEventListener('change', e => { const v = Number(e.target.value); if (v > 0) { doc.settings.scale = v; commit(); updStatus(); renderList(); } });
   L.querySelector('#lFit').addEventListener('change', e => { doc.settings.fittings = e.target.checked; commit(); renderList(); });
-  L.querySelector('#lPlan').addEventListener('change', e => { doc.settings.planInList = e.target.checked; commit(); renderList(); });
+  L.querySelector('#lPlan').addEventListener('change', e => { doc.settings.planMode = e.target.value; delete doc.settings.planInList; commit(); renderList(); });
   L.querySelector('#lGm').addEventListener('change', e => { doc.settings.groupMode = e.target.value; commit(); renderList(); });
   L.querySelector('#lRound').addEventListener('change', e => { doc.settings.roundUp = e.target.checked; commit(); renderList(); });
   L.querySelector('#lCsv').addEventListener('click', exportCsv);
