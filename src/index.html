@@ -229,16 +229,17 @@ const MEDIA = {
   kw:   {n:'Kaltwasser',  c:'#2e8b3a'},
   ww:   {n:'Warmwasser',  c:'#e0611f'},
   zirk: {n:'Zirkulation', c:'#7b3fc4', dash:'10 6'},
-  sol:  {n:'Solar',       c:'#c99a00'},
+  gas:  {n:'Gas',         c:'#d4a400'},
+  sol:  {n:'Solar',       c:'#8d6e63', old:true},
   son:  {n:'Sonstige',    c:'#555b66'},
   deko: {n:'Hilfslinie',  c:'#9aa2b2', dash:'3 5', deco:true},
 };
 const PIPE_DEF = {
   vl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'}, rl:{mat:'Mehrschichtverbundrohr', dim:'26 × 3'},
   kw:{mat:'Mehrschichtverbundrohr', dim:'20 × 2'}, ww:{mat:'Mehrschichtverbundrohr', dim:'20 × 2'},
-  zirk:{mat:'Mehrschichtverbundrohr', dim:'16 × 2'}, sol:{mat:'Edelstahl-Wellrohr', dim:'DN 16'}, son:{mat:'Rohr', dim:''}, deko:{mat:'', dim:''},
+  zirk:{mat:'Mehrschichtverbundrohr', dim:'16 × 2'}, gas:{mat:'Kupferrohr', dim:'22'}, sol:{mat:'Edelstahl-Wellrohr', dim:'DN 16'}, son:{mat:'Rohr', dim:''}, deko:{mat:'', dim:''},
 };
-const MATS = ['Mehrschichtverbundrohr','Kupferrohr','C-Stahlrohr (Pressfitting)','Stahlrohr verzinkt','Edelstahlrohr','Edelstahl-Wellrohr','PE-Xa-Rohr','PP-R-Rohr','PE-Rohr'];
+const MATS = ['Mehrschichtverbundrohr','Kupferrohr','C-Stahlrohr (Pressfitting)','Stahlrohr verzinkt','Edelstahlrohr','Edelstahl-Wellrohr','PE-Xa-Rohr','PP-R-Rohr','PE-Rohr','Mehrschichtverbundrohr Gas','Edelstahl-Wellrohr Gas'];
 const DIMS = ['16 × 2','20 × 2','26 × 3','32 × 3','40 × 3,5','50 × 4','63 × 4,5','12','15','18','22','28','35','42','DN 15','DN 20','DN 25','DN 32','DN 40','DN 50','½"','¾"','1"','1 ¼"','1 ½"','2"'];
 
 // ------------------------------------------------------------------ Symbole (lokale Koordinaten, Mitte = 0/0, Anschlüsse im 20er-Raster)
@@ -912,7 +913,7 @@ function setTool(t) {
 function hint(t) { const h = $('#hint'); h.textContent = t; h.style.display = t ? 'block' : 'none'; }
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 function renderMedia() {
-  $('#media').innerHTML = Object.entries(MEDIA).map(([k, m]) => `<button class="btn${k === medium ? ' on' : ''}" data-m="${k}" type="button"><span class="sw" style="background:${m.c}"></span>${m.n}</button>`).join('');
+  $('#media').innerHTML = Object.entries(MEDIA).filter(([k, m]) => !m.old || allItems().some(i => i.m === k)).map(([k, m]) => `<button class="btn${k === medium ? ' on' : ''}" data-m="${k}" type="button"><span class="sw" style="background:${m.c}"></span>${m.n}</button>`).join('');
   $('#media').querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => {
     medium = b.dataset.m;
     const ps = [...sel].map(byId).filter(i => i && i.t === 'pipe');
@@ -986,7 +987,7 @@ function renderProps() {
   } else if (items.every(i => i.t === 'pipe')) {
     const m = common(items, 'm'), lenSum = items.reduce((a, p) => a + pipeLen(p), 0);
     h = `<div><div class="ph">${items.length === 1 ? 'Leitung' : items.length + ' Leitungen'}</div><h2>${m ? MEDIA[m].n : 'Gemischt'}</h2></div>
-      <label class="fld">Leitungsart<select id="pMed">${m ? '' : '<option value="">(verschieden)</option>'}${Object.entries(MEDIA).map(([k, v]) => `<option value="${k}"${k === m ? ' selected' : ''}>${v.n}</option>`).join('')}</select></label>
+      <label class="fld">Leitungsart<select id="pMed">${m ? '' : '<option value="">(verschieden)</option>'}${Object.entries(MEDIA).filter(([k, v]) => !v.old || k === m).map(([k, v]) => `<option value="${k}"${k === m ? ' selected' : ''}>${v.n}</option>`).join('')}</select></label>
       ${fieldHtml(items, 'mat', 'Rohrart', {list:'dlMat'})}
       ${fieldHtml(items, 'dim', 'Dimension', {list:'dlDim'})}
       ${fieldHtml(items, 'label', 'Beschriftung im Plan', {ph:'z. B. 26×3'})}
@@ -1127,8 +1128,8 @@ function material() {
   }
   const pm = new Map();
   for (const p of LI) if (isReal(p)) {
-    const key = (p.mat || 'Rohr') + '|' + (p.dim || '');
-    const r = pm.get(key) || {name:p.mat || 'Rohr', typ:new Set(), dim:p.dim || '', qty:0, unit:'m'};
+    const nm = (p.mat || 'Rohr') + (p.m === 'gas' ? ' – Gasleitung' : ''), key = nm + '|' + (p.dim || '');
+    const r = pm.get(key) || {name:nm, typ:new Set(), dim:p.dim || '', qty:0, unit:'m'};
     r.qty += pipeLen(p); r.typ.add(MEDIA[p.m]?.n || ''); pm.set(key, r);
   }
   const prow = [...pm.values()].map(r => ({...r, typ:[...r.typ].filter(Boolean).join(', '), qty:ceilHalf(r.qty), dec:1})).sort((a, b) => a.name.localeCompare(b.name) || a.dim.localeCompare(b.dim, 'de', {numeric:true}));
@@ -1367,7 +1368,7 @@ async function exportCsv() {
 function download(name, txt, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 // ------------------------------------------------------------------ Druckvorschau und Druck
 const PAPER = {A4:[297, 210], A3:[420, 297]};
-const BW_DASH = {vl:'', rl:'9 4', kw:'2 3', ww:'10 3 2 3', zirk:'12 3 2 3 2 3', sol:'5 5', son:'1 4', deko:'3 5'};
+const BW_DASH = {vl:'', rl:'9 4', kw:'2 3', ww:'10 3 2 3', zirk:'12 3 2 3 2 3', gas:'14 3 3 3', sol:'5 5', son:'1 4', deko:'3 5'};
 let popt = {items:true, items2:true, list:true, paper:'A4', orient:'auto', bw:false, sf:true, leg:true, logo:false};
 try { popt = {...popt, ...JSON.parse(localStorage.getItem('hs-print') || '{}')}; } catch (e) {}
 let pvPage = 0, pvPages = [];
@@ -1502,7 +1503,7 @@ function load(txt, path) {
   doc.items2 = d.items2 || [];
   for (const k of ['items', 'items2']) doc[k] = doc[k].filter(i => i.t !== 'comp' || SYM[i.s]);
   doc.vert = migrateVert(doc.vert);
-  filePath = path || ''; sel.clear(); views.items = views.items2 = null; resetHistory(); dirty = false; updTitle(); if (view !== 'list') showView('schema'); renderAll(); fit();
+  filePath = path || ''; sel.clear(); views.items = views.items2 = null; renderMedia(); resetHistory(); dirty = false; updTitle(); if (view !== 'list') showView('schema'); renderAll(); fit();
 }
 function markDirty() { dirty = true; updTitle(); autosave(); }
 let asT = null;

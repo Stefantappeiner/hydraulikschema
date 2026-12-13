@@ -2,7 +2,7 @@
 
 Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit automatischer Materialliste.
 
-- Symbole anklicken und auf die Fläche setzen, Leitungen rechtwinklig zeichnen (Vorlauf, Rücklauf, Kaltwasser, Warmwasser, Zirkulation, Solar)
+- Symbole anklicken und auf die Fläche setzen, Leitungen rechtwinklig zeichnen (Vorlauf, Rücklauf, Kaltwasser, Warmwasser, Zirkulation, Gas)
 - Leitungen hängen an den Anschlüssen und wandern beim Verschieben mit
 - Materialliste: Bauteile werden gezählt, Rohrlängen nach Maßstab summiert, Bögen und T-Stücke automatisch, eigene Positionen
 - Export CSV (Excel), eigener Reiter Druckvorschau mit Blattauswahl, A4/A3, Ausrichtung, schwarz-weiß, Schriftfeld mit Firmenlogo
