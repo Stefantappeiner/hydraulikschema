@@ -126,6 +126,15 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
 #pvMain .pvbox{box-shadow:0 10px 30px #0006}
 #pvSide{width:290px;flex:none;background:#fff;padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 #pvSide h3{margin:0;font-size:15px}
+.pcard{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.pcard.on{border:2px solid var(--blue);background:#f5f7ff;padding:9px}
+.pinfo{font-size:12px;line-height:1.45;background:#fff;border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.pvhead{color:#fff;background:var(--blue);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600;margin-bottom:10px}
+#pvMain{flex-direction:column}
+.pvbox{position:relative}
+.pvtag{position:absolute;right:3px;bottom:3px;font-size:9px;font-weight:700;background:#e9ecf1;color:#1b2230;border-radius:3px;padding:1px 4px}
+.pvtag.big{background:#1f4fe0;color:#fff}
+#pvMain .pvtag{display:none}
 #print{display:none}
 @media print{
   body{overflow:visible;background:#fff}
@@ -1439,35 +1448,84 @@ async function exportCsv() {
 }
 function download(name, txt, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 // ------------------------------------------------------------------ Druckvorschau und Druck
-const PAPER = {A4:[297, 210], A3:[420, 297]};
+// Papierformate quer (Breite × Höhe in mm)
+const PAPER = {A4:[297, 210], A3:[420, 297], A2:[594, 420], A1:[841, 594], A0:[1189, 841],
+  B4:[353, 250], B3:[500, 353], B2:[707, 500], B1:[1000, 707], C4:[324, 229], C3:[458, 324], C2:[648, 458]};
+const PAPER_GROUPS = [['A-Reihe', ['A4', 'A3', 'A2', 'A1', 'A0']], ['B-Reihe', ['B4', 'B3', 'B2', 'B1']], ['C-Reihe', ['C4', 'C3', 'C2']]];
+const AUTO_SERIES = ['A4', 'A3', 'A2', 'A1', 'A0'];
+const SCALES = [20, 25, 50, 100, 200];
+const MIN_TEXT_MM = 2.0, TEXT_UNITS = 11;   // kleinste Schrift im Plan (Zeicheneinheiten) und Mindesthöhe auf Papier
 const BW_DASH = {vl:'', rl:'9 4', kw:'2 3', ww:'10 3 2 3', zirk:'12 3 2 3 2 3', gas:'14 3 3 3', sol:'5 5', son:'1 4', deko:'3 5'};
-let popt = {items:true, items2:true, list:true, paper:'A4', orient:'auto', bw:false, sf:true, leg:true, logo:false};
-try { popt = {...popt, ...JSON.parse(localStorage.getItem('hs-print') || '{}')}; } catch (e) {}
+const POPT0 = {items:true, items2:true, list:true, bw:false, sf:true, leg:true, logo:false,
+  s:{items:{paper:'A3', orient:'quer', size:'m50'}, items2:{paper:'auto', orient:'auto', size:'fit'}, list:{paper:'A4', orient:'hoch'}}};
+let popt = clone(POPT0);
+try { const o = JSON.parse(localStorage.getItem('hs-print') || '{}'); popt = {...popt, ...o, s:{...POPT0.s, ...(o.s || {})}}; for (const k of Object.keys(POPT0.s)) popt.s[k] = {...POPT0.s[k], ...(popt.s[k] || {})}; } catch (e) {}
+const savePopt = () => { try { localStorage.setItem('hs-print', JSON.stringify(popt)); } catch (e) {} };
 let pvPage = 0, pvPages = [];
 const getLogo = () => { try { return localStorage.getItem('hs-logo') || ''; } catch (e) { return ''; } };
+const dimsOf = (paper, o) => { const [W, H] = PAPER[paper] || PAPER.A4; return o === 'h' ? [H, W] : [W, H]; };
+const fmtMm = v => fmt(v, v < 10 ? 1 : 0);
 function legendHtml(items) {
   return [...new Set(items.filter(i => i.t === 'pipe' && !MEDIA[i.m]?.deco).map(i => i.m))].map(k => `<span><span style="display:inline-block;width:9mm;height:0;border-top:.7mm ${popt.bw ? (BW_DASH[k] ? 'dashed' : 'solid') + ' #000' : (MEDIA[k].dash ? 'dashed' : 'solid') + ' ' + MEDIA[k].c};vertical-align:middle;margin-right:1.5mm"></span>${MEDIA[k].n}</span>`).join('');
 }
-function sfHtml(blatt) {
+function sfHtml(blatt, mst) {
   const m = doc.meta, logo = popt.logo && getLogo();
   const cells = [...(logo ? [`<div style="display:flex;align-items:center"><img src="${logo}" alt="Firmenlogo"></div>`] : []),
     `<div><b>Projekt</b>${esc(m.projekt) || '&nbsp;'}</div>`, `<div><b>Kunde / Ort</b>${esc(m.kunde) || '&nbsp;'}</div>`, `<div><b>Blatt</b>${esc(blatt)}</div>`,
+    ...(mst !== undefined ? [`<div><b>Maßstab</b>${esc(mst || '–')}</div>`] : []),
     `<div><b>Erstellt von</b>${esc(m.ersteller) || '&nbsp;'}</div>`, `<div><b>Datum</b>${esc(m.datum) || '&nbsp;'}</div>`];
-  return `<div class="sfeld" style="grid-template-columns:${logo ? '1.4fr ' : ''}2fr 2fr 1.5fr 1.3fr 1fr">${cells.join('')}</div>`;
+  return `<div class="sfeld" style="grid-template-columns:${logo ? '1.4fr ' : ''}2fr 2fr 1.6fr${mst !== undefined ? ' .8fr' : ''} 1.3fr 1fr">${cells.join('')}</div>`;
+}
+// Seitenaufteilung für ein Zeichnungsblatt: Papier/Ausrichtung festlegen, Maßstab bzw. Lesbarkeit prüfen
+function planSheet(items, st) {
+  const b = bounds(items) || [0, 0, 400, 300], pad = 30, uw = b[2] - b[0] + 2 * pad, uh = b[3] - b[1] + 2 * pad;
+  const reserve = (popt.leg ? 7 : 0) + (popt.sf ? 13 : 0);
+  const area = (paper, o) => { const [W, H] = dimsOf(paper, o); return [W - 20, H - 20 - reserve]; };
+  const N = st.size && st.size !== 'fit' ? Number(st.size.slice(1)) : 0;
+  const mmU = N ? (Number(doc.settings.scale) || 0.5) * 1000 / N / G : 0;          // mm Papier je Zeicheneinheit im Maßstab
+  const orients = st.orient === 'auto' ? (uw >= uh ? ['q', 'h'] : ['h', 'q']) : [st.orient === 'hoch' ? 'h' : 'q'];
+  const evalFit = (paper, o) => { const [aw, ah] = area(paper, o);
+    if (N) return {paper, o, ok:uw * mmU <= aw && uh * mmU <= ah, mmU};
+    const f = Math.min(aw / uw, ah / uh); return {paper, o, ok:f * TEXT_UNITS >= MIN_TEXT_MM, mmU:f}; };
+  let pick = null, note = '', warn = '';
+  if (st.paper === 'auto') {
+    for (const p of AUTO_SERIES) { for (const o of orients) { const r = evalFit(p, o); if (r.ok) { pick = r; break; } } if (pick) break; }
+    if (!pick) { pick = evalFit('A0', orients[0]); warn = N ? 'Passt selbst auf A0 nicht – kleineren Maßstab wählen.' : 'Selbst auf A0 wird die Schrift sehr klein.'; }
+    if (pick.paper !== 'A4' && !warn) { const a4 = evalFit('A4', orients[0]);
+      note = N ? `Auf A4 zu groß – gewählt: ${pick.paper} ${pick.o === 'q' ? 'quer' : 'hoch'}` : `Auf A4 wäre die Schrift nur ${fmtMm(a4.mmU * TEXT_UNITS)} mm hoch – gewählt: ${pick.paper} ${pick.o === 'q' ? 'quer' : 'hoch'}`; }
+  } else {
+    let best = null; for (const o of orients) { const r = evalFit(st.paper, o); if (!best || (r.ok && !best.ok) || (!N && r.mmU > best.mmU)) best = r; }
+    pick = best;
+    if (!pick.ok) { let sug = ''; for (const p of AUTO_SERIES) { for (const o of ['q', 'h']) { if (evalFit(p, o).ok) { sug = p + (o === 'q' ? ' quer' : ' hoch'); break; } } if (sug) break; }
+      warn = N ? `Passt im Maßstab 1:${N} nicht auf ${st.paper}${sug ? ' – passend wäre ' + sug : ''}.` : `Schrift nur ${fmtMm(pick.mmU * TEXT_UNITS)} mm hoch${sug ? ' – empfohlen: ' + sug : ''}.`; }
+  }
+  const info = N ? `1 Kästchen = ${fmtMm(G * pick.mmU)} mm auf Papier · Zeichnung ${fmtMm(uw * pick.mmU)} × ${fmtMm(uh * pick.mmU)} mm`
+                 : `Schrift ${fmtMm(pick.mmU * TEXT_UNITS)} mm · 1 Kästchen = ${fmtMm(G * pick.mmU)} mm (ohne Maßstab)`;
+  return {b, pad, uw, uh, N, ...pick, info, note, warn};
+}
+function scaleBar(N, mmU) {
+  const mPerMm = N / 1000; let seg = 1;
+  for (const s of [0.25, 0.5, 1, 2, 5, 10, 20]) { if (s / mPerMm >= 8) { seg = s; break; } }
+  const w = seg / mPerMm;
+  return `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:1.5mm">0<span style="display:inline-flex;border:.25mm solid #000;height:1.6mm"><span style="width:${w}mm;background:#000"></span><span style="width:${w}mm"></span><span style="width:${w}mm;background:#000"></span></span>${fmt(seg * 3, seg * 3 % 1 ? 2 : 0)} m · M 1:${N}</span>`;
 }
 function buildPages() {
-  const pages = [], [PW, PH] = PAPER[popt.paper] || PAPER.A4;
+  const pages = [];
   for (const [key, name] of SHEETS) {
     const items = doc[key] || [];
     if (!popt[key] || (!items.length && key !== 'items')) continue;
-    const b = bounds(items) || [0, 0, 400, 300], pad = 30, tall = (b[3] - b[1]) > (b[2] - b[0]) * 1.15;
-    const cls = popt.orient === 'quer' ? 'q' : popt.orient === 'hoch' ? 'h' : tall ? 'h' : 'q';
-    const svg = `<svg class="dw" xmlns="${svgNS}" viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI,Arial,sans-serif"${popt.bw ? ' style="filter:grayscale(1)"' : ''}><style>${SYM_CSS}</style>${drawingSvg(items, false, popt.bw)}</svg>`;
-    pages.push({cls, name, kind:'draw', body:(b => (blatt) => `${popt.leg ? `<div class="lg">${legendHtml(items)}</div>` : ''}${svg}${popt.sf ? sfHtml(blatt) : ''}`)()});
+    const st = popt.s[key], P = planSheet(items, st), [W, H] = dimsOf(P.paper, P.o);
+    const vb = `${P.b[0] - P.pad} ${P.b[1] - P.pad} ${P.uw} ${P.uh}`;
+    const size = P.N ? `width="${P.uw * P.mmU}mm" height="${P.uh * P.mmU}mm"` : 'class="dw" preserveAspectRatio="xMidYMid meet"';
+    const svg = `<svg xmlns="${svgNS}" viewBox="${vb}" ${size} font-family="Segoe UI,Arial,sans-serif"${popt.bw ? ' style="filter:grayscale(1)"' : ''}><style>${SYM_CSS}</style>${drawingSvg(items, false, popt.bw)}</svg>`;
+    const body = P.N ? `<div class="dw" style="display:flex;align-items:center;justify-content:center;overflow:hidden">${svg}</div>` : svg;
+    const head = popt.leg || P.N ? `<div class="lg">${popt.leg ? legendHtml(items) : ''}${P.N ? scaleBar(P.N, P.mmU) : ''}</div>` : '';
+    pages.push({key, name, kind:'draw', paper:P.paper, o:P.o, W, H, plan:P,
+      body:blatt => `${head}${body}${popt.sf ? sfHtml(blatt + ' · ' + P.paper, P.N ? '1:' + P.N : '') : ''}`});
   }
   if (popt.list) {
-    const rows = allRows(), cls = popt.orient === 'quer' ? 'q' : 'h', contentH = (cls === 'q' ? PH : PW) - 20 - 18;
-    const per = Math.max(10, Math.floor(contentH / 5.1));
+    const st = popt.s.list, o = st.orient === 'quer' ? 'q' : 'h', [W, H] = dimsOf(st.paper, o);
+    const rows = allRows(), per = Math.max(10, Math.floor((H - 20 - 18) / 5.1));
     const head = '<thead><tr><th style="width:7%">Pos.</th><th style="width:38%">Bezeichnung</th><th style="width:27%">Hersteller / Typ / Leitungen</th><th style="width:14%">Dimension</th><th style="width:14%" class="n">Menge</th></tr></thead>';
     const chunks = []; let cur = [], used = 0, grp = '';
     for (const r of rows) {
@@ -1486,16 +1544,18 @@ function buildPages() {
       if (open) t += '</tbody></table>';
       if (!rows.length) t = '<p>Die Materialliste ist leer.</p>';
       const m = doc.meta;
-      pages.push({cls, name:'Materialliste' + (chunks.length > 1 ? ` ${ci + 1}/${chunks.length}` : ''), kind:'list',
+      pages.push({key:'list', name:'Materialliste' + (chunks.length > 1 ? ` ${ci + 1}/${chunks.length}` : ''), kind:'list', paper:st.paper, o, W, H,
         body:() => `<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:.35mm solid #000;padding-bottom:1.5mm;margin-bottom:1mm"><b style="font-size:12pt">Materialliste</b><span>${esc(m.projekt)}${m.kunde ? ' – ' + esc(m.kunde) : ''} · ${esc(m.datum)}</span></div>${t}`});
     });
   }
   const N = pages.length;
-  return pages.map((p, i) => ({...p, html:`<div class="pg ${p.cls}">${p.body(`${i + 1} / ${N} · ${p.name}`)}${p.kind === 'list' ? `<div class="ft"><span>${esc(doc.meta.ersteller)}</span><span>Seite ${i + 1} von ${N}</span></div>` : ''}</div>`}));
+  return pages.map((p, i) => ({...p, cls:`p_${p.paper}_${p.o}`, html:`<div class="pg p_${p.paper}_${p.o}">${p.body(`${i + 1} / ${N} · ${p.name}`)}${p.kind === 'list' ? `<div class="ft"><span>${esc(doc.meta.ersteller)}</span><span>Seite ${i + 1} von ${N}</span></div>` : ''}</div>`}));
 }
-function pageCss() {
-  const [W, H] = PAPER[popt.paper] || PAPER.A4;
-  return `@page pq{size:${popt.paper} landscape;margin:0}@page ph{size:${popt.paper} portrait;margin:0}.pg.q{page:pq;width:${W}mm;height:${H - 0.6}mm}.pg.h{page:ph;width:${H}mm;height:${W - 0.6}mm}`;
+function pageCss(pages) {
+  const seen = new Set(); let css = '';
+  for (const p of pages) { if (seen.has(p.cls)) continue; seen.add(p.cls);
+    css += `@page ${p.cls}{size:${p.W}mm ${p.H}mm;margin:0}.pg.${p.cls}{page:${p.cls};width:${p.W}mm;height:${p.H - 0.6}mm}`; }
+  return css;
 }
 let pvBusy = false;
 function openPreview() {
@@ -1503,39 +1563,49 @@ function openPreview() {
   try { openPreview0(); } finally { pvBusy = false; }
 }
 function openPreview0() {
-  $('#pstyle').textContent = pageCss();
   pvPages = buildPages(); pvPage = Math.min(pvPage, pvPages.length - 1); if (pvPage < 0) pvPage = 0;
-  const ck = (k, t) => `<label class="chk"><input type="checkbox" data-po="${k}"${popt[k] ? ' checked' : ''}>${t}</label>`;
-  const so = (k, o) => `<select data-po="${k}">${o.map(([v, t]) => `<option value="${v}"${(k === 'bw' ? (popt.bw ? '1' : '') : popt[k]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  $('#pvSide').innerHTML = `<h3>Was drucken?</h3>${ck('items', 'Schema')}${doc.items2.length ? ck('items2', 'Verteilungsplan') : ''}${ck('list', 'Materialliste')}
-    <h3 style="margin-top:6px">Seite</h3>
-    <label class="fld">Papier${so('paper', [['A4', 'A4'], ['A3', 'A3']])}</label>
-    <label class="fld">Ausrichtung${so('orient', [['auto', 'automatisch je Blatt'], ['quer', 'quer'], ['hoch', 'hoch']])}</label>
-    <label class="fld">Farbe${so('bw', [['', 'farbig'], ['1', 'schwarz-weiß (Linienarten)']])}</label>
+  $('#pstyle').textContent = pageCss(pvPages);
+  const ck = (k, t, extra = '') => `<label class="chk"${extra}><input type="checkbox" data-po="${k}"${popt[k] ? ' checked' : ''}>${t}</label>`;
+  const opt = (arr, cur) => arr.map(([v, t]) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${t}</option>`).join('');
+  const paperSel = (key, auto, allowed) => `<select data-ps="${key}" data-pk="paper">${auto ? `<option value="auto"${popt.s[key].paper === 'auto' ? ' selected' : ''}>${auto}</option>` : ''}${PAPER_GROUPS.map(([g, list]) => {
+      const l = list.filter(p => !allowed || allowed.includes(p)); return l.length ? `<optgroup label="${g}">${opt(l.map(p => [p, p]), popt.s[key].paper)}</optgroup>` : ''; }).join('')}</select>`;
+  const sheetCard = (key, title) => {
+    const st = popt.s[key], pg = pvPages.find(p => p.key === key), P = pg?.plan, isList = key === 'list';
+    return `<div class="pcard${pvPages[pvPage]?.key === key ? ' on' : ''}"><label class="chk" style="font-weight:600"><input type="checkbox" data-po="${key}"${popt[key] ? ' checked' : ''}>${title}</label>
+      ${popt[key] ? `<div class="row2"><label class="fld">Papier${isList ? paperSel(key, '', ['A4', 'A3', 'B4', 'C4']) : paperSel(key, key === 'items2' ? 'automatisch optimal' : 'automatisch passend')}</label>
+        <label class="fld">Ausrichtung<select data-ps="${key}" data-pk="orient">${opt(isList ? [['hoch', 'hoch'], ['quer', 'quer']] : [['auto', 'automatisch'], ['quer', 'quer'], ['hoch', 'hoch']], st.orient)}</select></label></div>
+      ${isList ? '' : `<label class="fld">Größe der Zeichnung<select data-ps="${key}" data-pk="size">${opt([...SCALES.map(n => ['m' + n, 'im Maßstab 1:' + n]), ['fit', 'an Seite anpassen (ohne Maßstab)']], st.size)}</select></label>`}
+      ${P ? `<div class="pinfo">${P.info}${P.note ? `<br><b style="color:#2e8b3a">${esc(P.note)}</b>` : ''}${!P.note && !P.warn ? `<br><b style="color:#2e8b3a">passt auf ${P.paper} ${P.o === 'q' ? 'quer' : 'hoch'}</b>` : ''}${P.warn ? `<br><b style="color:#b42318">${esc(P.warn)}</b>` : ''}</div>` : ''}` : ''}</div>`;
+  };
+  $('#pvSide').innerHTML = `<h3>Blätter und Größe</h3>${sheetCard('items', 'Schema')}${doc.items2.length ? sheetCard('items2', 'Verteilungsplan') : ''}${sheetCard('list', 'Materialliste')}
+    <h3 style="margin-top:6px">Für alle Blätter</h3>
+    <label class="fld">Farbe<select data-po="bw">${opt([['', 'farbig'], ['1', 'schwarz-weiß (Linienarten)']], popt.bw ? '1' : '')}</select></label>
     ${ck('sf', 'Schriftfeld')}${ck('leg', 'Legende der Leitungsarten')}
     <label class="chk"><input type="checkbox" data-po="logo"${popt.logo ? ' checked' : ''}${getLogo() ? '' : ' disabled'}>Firmenlogo im Schriftfeld</label>
     <div class="grp"><button class="btn" id="pvLogo" type="button">${getLogo() ? 'Logo ändern' : 'Logo wählen …'}</button>${getLogo() ? '<button class="btn danger" id="pvLogoDel" type="button">Logo entfernen</button>' : ''}</div>
-    <p class="note" style="margin:auto 0 0">Jede Änderung ist sofort in der Vorschau zu sehen. Seiten links anklicken zum Blättern.</p>`;
+    <p class="note" style="margin:0">Unterschiedliche Formate in einem Druckvorgang kann nicht jeder Drucker – dann die Blätter einzeln drucken (Häkchen). Als PDF klappt es immer.</p>`;
   $('#pvSide').querySelectorAll('[data-po]').forEach(f => f.addEventListener('change', () => {
-    const k = f.dataset.po; popt[k] = f.type === 'checkbox' ? f.checked : k === 'bw' ? !!f.value : f.value;
-    try { localStorage.setItem('hs-print', JSON.stringify(popt)); } catch (e) {}
-    openPreview();
-  }));
+    const k = f.dataset.po; popt[k] = f.type === 'checkbox' ? f.checked : k === 'bw' ? !!f.value : f.value; savePopt(); openPreview(); }));
+  $('#pvSide').querySelectorAll('[data-ps]').forEach(f => f.addEventListener('change', () => {
+    popt.s[f.dataset.ps][f.dataset.pk] = f.value; savePopt(); const i = pvPages.findIndex(p => p.key === f.dataset.ps); openPreview(); const j = pvPages.findIndex(p => p.key === f.dataset.ps); if (j >= 0 && i >= 0) { pvPage = j; openPreview(); } }));
   $('#pvSide').querySelector('#pvLogo').addEventListener('click', () => $('#logoIn').click());
-  $('#pvSide').querySelector('#pvLogoDel')?.addEventListener('click', () => { try { localStorage.removeItem('hs-logo'); } catch (e) {} popt.logo = false; openPreview(); });
-  $('#pvInfo').textContent = (doc.meta.projekt ? doc.meta.projekt + ' · ' : '') + pvPages.length + (pvPages.length === 1 ? ' Seite' : ' Seiten');
-  $('#pvThumbs').innerHTML = pvPages.map((p, i) => `<button type="button" class="pvt${i === pvPage ? ' on' : ''}" data-pg="${i}" aria-label="Seite ${i + 1}: ${esc(p.name)}"><div class="pvbox ${p.cls}">${p.html}</div><span>${i + 1} · ${esc(p.name)}</span></button>`).join('') || '<p style="color:#c9cfda;font-size:12px">Nichts ausgewählt</p>';
+  $('#pvSide').querySelector('#pvLogoDel')?.addEventListener('click', () => { try { localStorage.removeItem('hs-logo'); } catch (e) {} popt.logo = false; savePopt(); openPreview(); });
+  const formats = [...new Set(pvPages.map(p => p.paper))].join(', ');
+  $('#pvInfo').textContent = (doc.meta.projekt ? doc.meta.projekt + ' · ' : '') + pvPages.length + (pvPages.length === 1 ? ' Seite' : ' Seiten') + (formats ? ' · ' + formats : '');
+  const biggest = Math.max(1, ...pvPages.map(p => Math.max(p.W, p.H)));
+  $('#pvThumbs').innerHTML = pvPages.map((p, i) => `<button type="button" class="pvt${i === pvPage ? ' on' : ''}" data-pg="${i}" aria-label="Seite ${i + 1}: ${esc(p.name)}"><div class="pvbox" data-w="${p.W}" data-h="${p.H}" data-tf="${Math.max(p.W, p.H) / biggest}">${p.html}<span class="pvtag${p.paper !== 'A4' ? ' big' : ''}">${p.paper}${p.plan && popt.s[p.key].paper === 'auto' ? ' auto' : ''}</span></div><span>${i + 1} · ${esc(p.name)} · ${p.paper} ${p.o === 'q' ? 'quer' : 'hoch'}${p.plan?.N ? ' · 1:' + p.plan.N : ''}</span></button>`).join('') || '<p style="color:#c9cfda;font-size:12px">Nichts ausgewählt</p>';
   $('#pvThumbs').querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => { pvPage = +b.dataset.pg; openPreview(); }));
-  $('#pvMain').innerHTML = pvPages.length ? `<div class="pvbox big ${pvPages[pvPage].cls}">${pvPages[pvPage].html}</div>` : '<p style="color:#fff">Bitte rechts mindestens ein Blatt auswählen.</p>';
+  const cur = pvPages[pvPage];
+  $('#pvMain').innerHTML = cur ? `<div class="pvhead">Blatt ${pvPage + 1} · ${esc(cur.name)} · ${cur.paper} ${cur.o === 'q' ? 'quer' : 'hoch'} (${cur.W} × ${cur.H} mm)${cur.plan?.N ? ' · Maßstab 1:' + cur.plan.N : ''}</div><div class="pvbox big" data-w="${cur.W}" data-h="${cur.H}">${cur.html}</div>` : '<p style="color:#fff">Bitte rechts mindestens ein Blatt auswählen.</p>';
   $('#pv').style.display = 'flex'; fitPreview();
 }
 function fitPreview() {
   if ($('#pv').style.display !== 'flex') return;
-  const mm = 3.7795, [W, H] = PAPER[popt.paper] || PAPER.A4;
-  const size = cls => cls === 'q' ? [W * mm, H * mm] : [H * mm, W * mm];
+  const mm = 3.7795;
   document.querySelectorAll('#pv .pvbox').forEach(bx => {
-    const cls = bx.classList.contains('q') ? 'q' : 'h', [pw, ph] = size(cls), big = bx.classList.contains('big');
-    const avW = big ? $('#pvMain').clientWidth - 48 : 120, avH = big ? $('#pvMain').clientHeight - 48 : 120;
+    const pw = +bx.dataset.w * mm, ph = +bx.dataset.h * mm, big = bx.classList.contains('big');
+    const tf = +bx.dataset.tf || 1;
+    const avW = big ? $('#pvMain').clientWidth - 48 : 140 * tf, avH = big ? $('#pvMain').clientHeight - 80 : 140 * tf;
     const f = Math.min(avW / pw, avH / ph);
     bx.style.width = pw * f + 'px'; bx.style.height = ph * f + 'px';
     bx.firstElementChild.style.transform = `scale(${f})`;
@@ -1544,7 +1614,7 @@ function fitPreview() {
 function closePreview() { $('#pv').style.display = 'none'; }
 function printNow(pdf) {
   if (!pvPages.length) { toast('Bitte mindestens ein Blatt auswählen.'); return; }
-  $('#pstyle').textContent = pageCss();
+  $('#pstyle').textContent = pageCss(pvPages);
   $('#print').innerHTML = pvPages.map(p => p.html).join('');
   if (pdf) toast('Im Druckfenster als Drucker „Microsoft Print to PDF“ bzw. „Als PDF speichern“ wählen.');
   setTimeout(() => window.print(), pdf ? 400 : 50);
@@ -1558,7 +1628,7 @@ $('#logoIn').addEventListener('change', e => {
   rd.onload = () => { const img = new Image(); img.onload = () => {
     const sc = Math.min(1, 400 / img.width, 160 / img.height), c = document.createElement('canvas');
     c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    try { localStorage.setItem('hs-logo', c.toDataURL('image/png')); popt.logo = true; localStorage.setItem('hs-print', JSON.stringify(popt)); } catch (err) { toast('Logo konnte nicht gespeichert werden.', 'err'); }
+    try { localStorage.setItem('hs-logo', c.toDataURL('image/png')); popt.logo = true; savePopt(); } catch (err) { toast('Logo konnte nicht gespeichert werden.', 'err'); }
     openPreview(); }; img.src = rd.result; };
   rd.readAsDataURL(f);
 });
