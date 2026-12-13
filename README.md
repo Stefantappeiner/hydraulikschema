@@ -5,7 +5,7 @@ Windows-App zum Zeichnen von Hydraulikschemata (Heizung, Sanitär, Solar) mit au
 - Symbole anklicken und auf die Fläche setzen, Leitungen rechtwinklig zeichnen (Vorlauf, Rücklauf, Kaltwasser, Warmwasser, Zirkulation, Solar)
 - Leitungen hängen an den Anschlüssen und wandern beim Verschieben mit
 - Materialliste: Bauteile werden gezählt, Rohrlängen nach Maßstab summiert, Bögen und T-Stücke automatisch, eigene Positionen
-- Export CSV (Excel), Druckvorschau mit Blattauswahl, A4/A3, Ausrichtung, schwarz-weiß, Schriftfeld mit Firmenlogo
+- Export CSV (Excel), eigener Reiter Druckvorschau mit Blattauswahl, A4/A3, Ausrichtung, schwarz-weiß, Schriftfeld mit Firmenlogo
 - Einrasten: Bauteil über eine Leitung ziehen = wird eingesetzt und verbunden; Anschluss an Anschluss; Alt = frei setzen
 - Solarkollektor als Flach- oder Röhrenkollektor mit Anzahl und Fläche
 - Projekte als `.hydraulik`-Datei speichern und öffnen
