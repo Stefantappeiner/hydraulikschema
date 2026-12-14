@@ -1147,7 +1147,7 @@ function renderProps() {
       <details class="more"><summary>Weitere Angaben</summary><div>
       ${fieldHtml(items, 'label', 'Beschriftung im Plan')}
       ${fieldHtml(items, 'sub', 'Zusatztext im Plan', {ph:'z. B. 24 kW, 300 l'})}
-      ${fieldHtml(items, 'typ', 'Hersteller / Typ')}
+      ${fieldHtml(items, 'typ', 'Hersteller / Typ', hkArt.length && hkOn() ? {list:'dlArt', ph:'Artikel aus dem Stamm wählen oder frei eingeben'} : {})}${hkArt.length && hkOn() ? artDatalist() : ''}
       <label class="chk"><input type="checkbox" id="pInList"${items.every(i => i.inList !== false) ? ' checked' : ''}>In Materialliste</label></div></details>
       ${one ? cfgHtml(one) : ''}
       <div class="grp"><button class="btn" id="pRot" type="button">Drehen <kbd>R</kbd></button><button class="btn" id="pMir" type="button">Spiegeln <kbd>M</kbd></button><button class="btn danger" id="pDel" type="button">Löschen</button></div>
@@ -1307,7 +1307,7 @@ function material() {
       for (const c of items) if (c.t === 'comp' && c.inList !== false && SYM[c.s].g === g) {
         const S = SYM[c.s], cfg = cfgOf(c), n = (Number(c.qty) || 1) * (S.qtyMul ? S.qtyMul(cfg) : 1), ord = SYM_ORDER.indexOf(c.s);
         if (S.parts && splitParts(c)) { S.parts(cfg).forEach(([pn, q, useDim], k) => addRow(pn, '', useDim ? c.dim || '' : '', q * n, ord + k / 100)); continue; }
-        addRow((c.name || S.n) + (S.suffix ? S.suffix(cfg) : ''), c.typ || '', c.dim || '', n, ord);
+        addRow((c.name || S.n) + (S.suffix ? S.suffix(cfg) : ''), artTyp(c.typ), c.dim || '', n, ord);
       }
       for (const [k, r] of ms) { const e = m.get(k);
         if (!e) m.set(k, r);
@@ -1401,7 +1401,7 @@ function renderList() {
 function allRows() {
   const out = []; let pos = 0;
   for (const g of material()) for (const r of g.rows) out.push({pos:++pos, grp:g.title, name:r.name, typ:r.typ, dim:r.dim, qty:r.dec ? fmt(r.qty, 1) : String(r.qty), unit:r.unit});
-  for (const r of doc.extra) if ((r.name || '').trim()) out.push({pos:++pos, grp:'Eigene Positionen', name:r.name, typ:r.typ || '', dim:r.dim || '', qty:String(r.qty ?? ''), unit:r.unit || ''});
+  for (const r of doc.extra) if ((r.name || '').trim()) out.push({pos:++pos, grp:'Eigene Positionen', name:r.name, typ:artTyp(r.typ), dim:r.dim || '', qty:String(r.qty ?? ''), unit:r.unit || ''});
   return out;
 }
 
@@ -2334,6 +2334,18 @@ async function hkStatus(an) {
     await HTT.sicherung(hk.pfad, 'hydraulikschema', JSON.stringify({app:'hydraulikschema', gesichert:new Date().toISOString(), localStorage:L})); hk.sichTag = HTT.heute(); hkSave(); } catch (e) {} }
   await HTT.status(hk.pfad, {app:'hydraulikschema', name:'Hydraulikschema', version:v, an, fehler:''});
 }
+// Artikelstamm aus dem Datenkern (gepflegt in der App-Zentrale): Auswahl bei „Hersteller / Typ“, Art.-Nr. in eckigen Klammern
+let hkArt = (() => { try { return JSON.parse(localStorage.getItem('hs-kart')) || []; } catch (e) { return []; } })();
+async function hkArtLaden() {
+  if (!hkOn()) return false;
+  try { const f = await hkRead('artikel.json'); const L = ((f && f.eintraege) || []).map(a => ({id:a.id, g:a.g, n:{de:(a.n || {}).de || ''}, hersteller:a.hersteller || '', typ:a.typ || '', geloescht:!!a.geloescht, ersetzt:a.ersetzt || ''}));
+    if (JSON.stringify(L) === JSON.stringify(hkArt)) return false; hkArt = L; try { localStorage.setItem('hs-kart', JSON.stringify(L)); } catch (e) {} return true; } catch (e) { return false; }
+}
+const artIdOf = s => { const m = String(s || '').match(/\[([^\]\s]+)\]\s*$/); return m ? m[1] : ''; };
+function artInfo(id) { let a = hkArt.find(x => x.id === id), g = 0; while (a && a.geloescht && a.ersetzt && g++ < 9) a = hkArt.find(x => x.id === a.ersetzt); return a && !a.geloescht ? a : null; }
+const artTxt = a => [a.hersteller, a.typ].filter(Boolean).join(' ') || a.n.de || '';
+function artTyp(s) { const id = artIdOf(s); if (!id || !hkOn()) return s || ''; const a = artInfo(id); return a ? `${artTxt(a)} [${a.id}]` : (s || ''); }
+const artDatalist = () => `<datalist id="dlArt">${hkArt.filter(a => !a.geloescht).map(a => `<option value="${esc(artTxt(a) + ' [' + a.id + ']')}">${esc(a.n.de)}</option>`).join('')}</datalist>`;
 let hkFirma = (() => { try { return JSON.parse(localStorage.getItem('hs-kfirma')) || null; } catch (e) { return null; } })();
 async function hkFirmaLaden() {   // liefert true, wenn sich etwas geändert hat
   if (!hkOn()) return false;
@@ -2455,7 +2467,7 @@ async function hkAfterSave() {
       kopie = hkJ('Projekte', doc.meta.pnr, name);
     }
     P.hydraulik = {datei:name, kopie, rev:doc.meta.rev || 0, revDatum:doc.meta.revDatum || '', datum:new Date().toISOString(), projekt:doc.meta.projekt || '',
-      material:allRows().map(r => ({grp:r.grp, name:r.name, typ:r.typ || '', dim:r.dim || '', menge:r.qty, einheit:r.unit || ''})), gas:hkGas()};
+      material:allRows().map(r => ({grp:r.grp, name:r.name, typ:r.typ || '', art:artIdOf(r.typ), dim:r.dim || '', menge:r.qty, einheit:r.unit || ''})), gas:hkGas()};
     P.hydraulikGeaendert = new Date().toISOString(); pf.geaendert = new Date().toISOString();
     await hkWrite('projekte.json', pf); });
     if (!gefunden) return;
@@ -2801,7 +2813,7 @@ function renderAll() { render(); renderProps(); updStatus(); if (view === 'list'
 addEventListener('resize', () => render());
 
 // Datenkern: vorhandenen Ordner erkennen, Status melden
-setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); } }, 1500);
+setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); if (await hkArtLaden()) { try { renderProps(); } catch (e) {} } } }, 1500);
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
 if (T && T.updater) { (async () => { try {
   const up = await T.updater.check(); if (!up) return;
