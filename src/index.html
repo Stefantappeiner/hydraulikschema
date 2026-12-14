@@ -1370,7 +1370,7 @@ function renderList() {
       <label class="fld">Projekt<input data-meta="projekt" value="${esc(doc.meta.projekt)}" placeholder="z. B. EFH Huber – Heizung"></label>
       <label class="fld">Kunde / Ort<input data-meta="kunde" value="${esc(doc.meta.kunde)}"></label>
       <label class="fld">Erstellt von<input data-meta="ersteller" value="${esc(doc.meta.ersteller)}"></label>
-      <label class="fld">Datum<input data-meta="datum" value="${esc(doc.meta.datum)}"></label>${doc.meta.pnr ? `<label class="fld">Projekt-Nr. (Datenkern)<input value="${esc(doc.meta.pnr)}" readonly title="Verknüpft mit dem Projekt im Angebots-Assistenten"></label>` : ''}</div>
+      <label class="fld">Datum<input data-meta="datum" value="${esc(doc.meta.datum)}"></label><label class="fld">Revision<input value="${doc.meta.rev ? esc(doc.meta.rev + ' vom ' + (doc.meta.revDatum || '')) : '0 (erste Fassung)'}" readonly title="Wird beim Speichern automatisch erhöht, wenn sich das Schema an einem neuen Tag geändert hat"></label>${doc.meta.pnr ? `<label class="fld">Projekt-Nr. (Datenkern)<input value="${esc(doc.meta.pnr)}" readonly title="Verknüpft mit dem Projekt im Angebots-Assistenten"></label>` : ''}</div>
     <div class="card"><h3>Berechnung</h3>
       <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="lScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
       <label class="chk"><input type="checkbox" id="lFit"${doc.settings.fittings ? ' checked' : ''}>Bögen und T-Stücke zählen</label>
@@ -2413,14 +2413,16 @@ async function hkAfterSave() {
       const neu = serialize();
       let alt = null; if (await hkEx(dst)) { try { alt = await T.fs.readTextFile(dst); } catch (e) {} }
       const strip = s => { try { const o = JSON.parse(s); delete o.saved; return JSON.stringify(o); } catch (e) { return s; } };
-      if (alt != null && strip(alt) !== strip(neu)) {   // geändert → alten Stand als Revision behalten
-        const base = name.replace(/\.hydraulik$/i, ''); let n = 1; while (await hkEx(hkJ(dir, `${base}_Rev${n}.hydraulik`))) n++;
-        await T.fs.writeTextFile(hkJ(dir, `${base}_Rev${n}.hydraulik`), alt); rev = n;
+      let altRev = -1; try { altRev = JSON.parse(alt).meta.rev || 0; } catch (e) {}
+      if (alt != null && strip(alt) !== strip(neu) && altRev >= 0 && altRev < (doc.meta.rev || 0)) {   // neue Revision → alten Stand behalten
+        const base = name.replace(/\.hydraulik$/i, ''); let fn = `${base}_Rev${altRev}.hydraulik`, n = 2; while (await hkEx(hkJ(dir, fn))) fn = `${base}_Rev${altRev}_${n++}.hydraulik`;
+        await T.fs.writeTextFile(hkJ(dir, fn), alt);
       }
+      rev = doc.meta.rev || 0;
       if (alt == null || strip(alt) !== strip(neu)) await T.fs.writeTextFile(dst, neu);
       kopie = hkJ('Projekte', doc.meta.pnr, name);
     }
-    P.hydraulik = {datei:name, kopie, rev, datum:new Date().toISOString(), projekt:doc.meta.projekt || '',
+    P.hydraulik = {datei:name, kopie, rev:doc.meta.rev || 0, revDatum:doc.meta.revDatum || '', datum:new Date().toISOString(), projekt:doc.meta.projekt || '',
       material:allRows().map(r => ({grp:r.grp, name:r.name, typ:r.typ || '', dim:r.dim || '', menge:r.qty, einheit:r.unit || ''})), gas:hkGas()};
     P.hydraulikGeaendert = new Date().toISOString(); pf.geaendert = new Date().toISOString();
     await hkWrite('projekte.json', pf); await hkStatus(true);
@@ -2458,8 +2460,8 @@ function sfHtml(blatt, mst) {
   const cells = [...(logo ? [`<div style="display:flex;align-items:center"><img src="${logo}" alt="Firmenlogo"></div>`] : []),
     `<div><b>Projekt</b>${esc(m.projekt) || '&nbsp;'}</div>`, `<div><b>Kunde / Ort</b>${esc(m.kunde) || '&nbsp;'}</div>`, `<div><b>Blatt</b>${esc(blatt)}</div>`,
     ...(mst !== undefined ? [`<div><b>Maßstab</b>${esc(mst || '–')}</div>`] : []),
-    `<div><b>Erstellt von</b>${esc(m.ersteller) || '&nbsp;'}</div>`, `<div><b>Datum</b>${esc(m.datum) || '&nbsp;'}</div>`];
-  return `<div class="sfeld" style="grid-template-columns:${logo ? '1.4fr ' : ''}2fr 2fr 1.6fr${mst !== undefined ? ' .8fr' : ''} 1.3fr 1fr">${cells.join('')}</div>`;
+    `<div><b>Erstellt von</b>${esc(m.ersteller) || '&nbsp;'}</div>`, `<div><b>Datum</b>${esc(m.datum) || '&nbsp;'}</div>`, `<div><b>Rev.</b>${m.rev ? esc(m.rev + ' vom ' + (m.revDatum || '')) : '0'}</div>`];
+  return `<div class="sfeld" style="grid-template-columns:${logo ? '1.4fr ' : ''}2fr 2fr 1.6fr${mst !== undefined ? ' .8fr' : ''} 1.3fr 1fr 1fr">${cells.join('')}</div>`;
 }
 // Seitenaufteilung für ein Zeichnungsblatt: Papier/Ausrichtung festlegen, Maßstab bzw. Lesbarkeit prüfen
 function planSheet(items, st) {
@@ -2632,6 +2634,12 @@ addEventListener('resize', fitPreview);
 
 // ------------------------------------------------------------------ Dateien
 const LS = 'hydraulikschema-autosave';
+// Revision: steigt beim Speichern, wenn sich der Inhalt geändert hat – höchstens einmal pro Tag
+let hsLastKey = null;
+function contentKey() { const o = JSON.parse(JSON.stringify(doc)); if (o.meta) { delete o.meta.rev; delete o.meta.revDatum; delete o.meta.projKopie; } delete o.saved; return JSON.stringify(o); }
+function bumpRev() { const k = contentKey(), heute = new Date().toLocaleDateString('de-DE');
+  if (!doc.meta.revDatum) { doc.meta.revDatum = heute; return; }
+  if (hsLastKey !== null && k !== hsLastKey && doc.meta.revDatum !== heute) { doc.meta.rev = (doc.meta.rev || 0) + 1; doc.meta.revDatum = heute; } }
 function serialize() { return JSON.stringify({...doc, saved:new Date().toISOString()}, null, 1); }
 function load(txt, path) {
   const d = JSON.parse(txt);
@@ -2641,7 +2649,7 @@ function load(txt, path) {
   doc.items2 = d.items2 || []; doc.items3 = d.items3 || []; doc.items4 = d.items4 || [];
   for (const k of ['items', 'items2', 'items3', 'items4']) doc[k] = doc[k].filter(i => i.t !== 'comp' || SYM[i.s]);
   doc.vert = migrateVert(doc.vert);
-  filePath = path || ''; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; renderMedia(); resetHistory(); dirty = false; updTitle(); if (view !== 'list') showView('schema'); renderAll(); fit();
+  filePath = path || ''; hsLastKey = path ? contentKey() : null; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; renderMedia(); resetHistory(); dirty = false; updTitle(); if (view !== 'list') showView('schema'); renderAll(); fit();
 }
 function markDirty() { dirty = true; updTitle(); autosave(); }
 let asT = null;
@@ -2660,7 +2668,7 @@ async function save(as) {
     if (T && T.dialog && T.fs) {
       let p = filePath;
       if (as || !p) { p = await T.dialog.save({defaultPath:await desk(filePath ? fname(filePath) : baseName() + '.hydraulik'), filters:FILTER}); if (!p) return false; if (!/\.hydraulik$/i.test(p)) p += '.hydraulik'; }
-      await T.fs.writeTextFile(p, serialize()); filePath = p;
+      bumpRev(); await T.fs.writeTextFile(p, serialize()); filePath = p; hsLastKey = contentKey();
     } else download(baseName() + '.hydraulik', serialize(), 'application/json');
     dirty = false; updTitle(); autosave(); toast('Gespeichert'); if (T && T.fs && filePath) hkAfterSave(); return true;
   } catch (e) { toast('Speichern fehlgeschlagen: ' + e, 'err'); return false; }
@@ -2669,7 +2677,7 @@ let closing = null;
 const ask = () => new Promise(r => { closing = r; $('#dlg').style.display = 'flex'; $('#dlgS').focus(); });
 ['#dlgS', '#dlgN', '#dlgC'].forEach((s, i) => $(s).addEventListener('click', () => { $('#dlg').style.display = 'none'; closing && closing(['save', 'discard', 'cancel'][i]); closing = null; }));
 async function okToLeave() { if (!dirty) return true; const a = await ask(); if (a === 'cancel') return false; if (a === 'save') return await save(false); return true; }
-async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; resetHistory(); dirty = false; updTitle(); vertOpen = true; vertTab = 'bau'; showView('schema'); fit(); }
+async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; hsLastKey = null; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; resetHistory(); dirty = false; updTitle(); vertOpen = true; vertTab = 'bau'; showView('schema'); fit(); }
 async function cmdOpen() {
   if (!(await okToLeave())) return;
   try {
