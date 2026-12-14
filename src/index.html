@@ -2334,6 +2334,12 @@ async function hkStatus(an) {
     await HTT.sicherung(hk.pfad, 'hydraulikschema', JSON.stringify({app:'hydraulikschema', gesichert:new Date().toISOString(), localStorage:L})); hk.sichTag = HTT.heute(); hkSave(); } catch (e) {} }
   await HTT.status(hk.pfad, {app:'hydraulikschema', name:'Hydraulikschema', version:v, an, fehler:''});
 }
+let hkFirma = (() => { try { return JSON.parse(localStorage.getItem('hs-kfirma')) || null; } catch (e) { return null; } })();
+async function hkFirmaLaden() {   // liefert true, wenn sich etwas geändert hat
+  if (!hkOn()) return false;
+  try { const f = await hkRead('firma.json'); const d = (f && f.daten) || null; if (JSON.stringify(d) === JSON.stringify(hkFirma)) return false;
+    hkFirma = d; try { localStorage.setItem('hs-kfirma', JSON.stringify(d)); } catch (e) {} if (d && d.logo && !popt.logo) { popt.logo = true; savePopt(); } return true; } catch (e) { return false; }
+}
 async function hkAuto() {   // Ordner aus der App-Zentrale, sonst vorhandenen „Dokumente\HTT-Daten“ verwenden
   if (!hkFs()) return;
   const zp = await HTT.kernPfad(); if (zp && (hk.pfad !== zp || !hk.an) && await hkEx(hkJ(zp, 'projekte.json'))) { hk = {...hk, pfad:zp, an:true, zentrale:true}; hkSave(); hkStatus(true); return; }
@@ -2475,7 +2481,9 @@ try { const o = JSON.parse(localStorage.getItem('hs-print') || '{}'); popt = {..
   if (!o.v2) { popt.s.items.size = 'auto'; popt.v2 = true; } } catch (e) {}
 const savePopt = () => { try { localStorage.setItem('hs-print', JSON.stringify(popt)); } catch (e) {} };
 let pvPage = 0, pvPages = [];
-const getLogo = () => { try { return localStorage.getItem('hs-logo') || ''; } catch (e) { return ''; } };
+const kFirma = () => (hkOn() && hkFirma) || null;   // Firmendaten aus dem Datenkern (gepflegt in der App-Zentrale)
+const getLogo = () => { const f = kFirma(); if (f) return f.logo || ''; try { return localStorage.getItem('hs-logo') || ''; } catch (e) { return ''; } };
+const firmaZeile = () => { const f = kFirma(); if (!f) return ''; return [f.marke || f.firma, [f.strasse, [f.plz, f.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '), f.tel && 'Tel. ' + f.tel].filter(Boolean).join(' · '); };
 const dimsOf = (paper, o) => { const [W, H] = PAPER[paper] || PAPER.A4; return o === 'h' ? [H, W] : [W, H]; };
 const fmtMm = v => fmt(v, v < 10 ? 1 : 0);
 function legendHtml(items) {
@@ -2484,12 +2492,12 @@ function legendHtml(items) {
     return `<span><svg width="9mm" height="2.4mm" viewBox="0 0 34 8" style="vertical-align:middle;margin-right:1.5mm" aria-hidden="true">${bw ? ln('#000', BW_DASH[k] || '') : ln(m.c, m.dash || '') + (m.c2 ? ln(m.c2, '6 6') : '')}</svg>${m.n}</span>`; }).join('');
 }
 function sfHtml(blatt, mst) {
-  const m = doc.meta, logo = popt.logo && getLogo();
-  const cells = [...(logo ? [`<div style="display:flex;align-items:center"><img src="${logo}" alt="Firmenlogo"></div>`] : []),
+  const m = doc.meta, logo = popt.logo && getLogo(), fz = firmaZeile(), fc = logo || fz;
+  const cells = [...(fc ? [`<div style="display:flex;flex-direction:column;justify-content:center;gap:.6mm">${logo ? `<img src="${logo}" alt="Firmenlogo">` : ''}${fz ? `<span style="font-size:.85em;line-height:1.2">${esc(fz)}</span>` : ''}</div>`] : []),
     `<div><b>Projekt</b>${esc(m.projekt) || '&nbsp;'}</div>`, `<div><b>Kunde / Ort</b>${esc(m.kunde) || '&nbsp;'}</div>`, `<div><b>Blatt</b>${esc(blatt)}</div>`,
     ...(mst !== undefined ? [`<div><b>Maßstab</b>${esc(mst || '–')}</div>`] : []),
     `<div><b>Erstellt von</b>${esc(m.ersteller) || '&nbsp;'}</div>`, `<div><b>Datum</b>${esc(m.datum) || '&nbsp;'}</div>`, `<div><b>Rev.</b>${m.rev ? esc(m.rev + ' vom ' + (m.revDatum || '')) : '0'}</div>`];
-  return `<div class="sfeld" style="grid-template-columns:${logo ? '1.4fr ' : ''}2fr 2fr 1.6fr${mst !== undefined ? ' .8fr' : ''} 1.3fr 1fr 1fr">${cells.join('')}</div>`;
+  return `<div class="sfeld" style="grid-template-columns:${fc ? '1.6fr ' : ''}2fr 2fr 1.6fr${mst !== undefined ? ' .8fr' : ''} 1.3fr 1fr 1fr">${cells.join('')}</div>`;
 }
 // Seitenaufteilung für ein Zeichnungsblatt: Papier/Ausrichtung festlegen, Maßstab bzw. Lesbarkeit prüfen
 function planSheet(items, st) {
@@ -2586,6 +2594,7 @@ let pvBusy = false;
 function openPreview() {
   if (pvBusy) return; pvBusy = true;
   try { openPreview0(); } finally { pvBusy = false; }
+  if (hkOn() && !openPreview.lade) { openPreview.lade = true; hkFirmaLaden().then(neu => { if (neu && $('#pvSide')?.offsetParent !== null) openPreview(); }).finally(() => setTimeout(() => openPreview.lade = false, 3000)); }
 }
 function openPreview0() {
   pvPages = buildPages(); pvPage = Math.min(pvPage, pvPages.length - 1); if (pvPage < 0) pvPage = 0;
@@ -2608,13 +2617,13 @@ function openPreview0() {
     <label class="fld">Farbe<select data-po="bw">${opt([['', 'farbig'], ['1', 'schwarz-weiß (Linienarten)']], popt.bw ? '1' : '')}</select></label>
     ${ck('sf', 'Schriftfeld')}${ck('leg', 'Legende der Leitungsarten')}
     <label class="chk"><input type="checkbox" data-po="logo"${popt.logo ? ' checked' : ''}${getLogo() ? '' : ' disabled'}>Firmenlogo im Schriftfeld</label>
-    <div class="grp"><button class="btn" id="pvLogo" type="button">${getLogo() ? 'Logo ändern' : 'Logo wählen …'}</button>${getLogo() ? '<button class="btn danger" id="pvLogoDel" type="button">Logo entfernen</button>' : ''}</div>
+    ${kFirma() ? '<p class="note" style="margin:0">🔗 Logo und Firmenzeile kommen aus der App-Zentrale (Stammdaten → Firma).</p>' : `<div class="grp"><button class="btn" id="pvLogo" type="button">${getLogo() ? 'Logo ändern' : 'Logo wählen …'}</button>${getLogo() ? '<button class="btn danger" id="pvLogoDel" type="button">Logo entfernen</button>' : ''}</div>`}
     <p class="note" style="margin:0">Unterschiedliche Formate in einem Druckvorgang kann nicht jeder Drucker – dann die Blätter einzeln drucken (Häkchen). Als PDF klappt es immer.</p>`;
   $('#pvSide').querySelectorAll('[data-po]').forEach(f => f.addEventListener('change', () => {
     const k = f.dataset.po; popt[k] = f.type === 'checkbox' ? f.checked : k === 'bw' ? !!f.value : f.value; savePopt(); openPreview(); }));
   $('#pvSide').querySelectorAll('[data-ps]').forEach(f => f.addEventListener('change', () => {
     popt.s[f.dataset.ps][f.dataset.pk] = f.value; savePopt(); const i = pvPages.findIndex(p => p.key === f.dataset.ps); openPreview(); const j = pvPages.findIndex(p => p.key === f.dataset.ps); if (j >= 0 && i >= 0) { pvPage = j; openPreview(); } }));
-  $('#pvSide').querySelector('#pvLogo').addEventListener('click', () => $('#logoIn').click());
+  $('#pvSide').querySelector('#pvLogo')?.addEventListener('click', () => $('#logoIn').click());
   $('#pvSide').querySelector('#pvLogoDel')?.addEventListener('click', () => { try { localStorage.removeItem('hs-logo'); } catch (e) {} popt.logo = false; savePopt(); openPreview(); });
   const formats = [...new Set(pvPages.map(p => p.paper))].join(', ');
   $('#pvInfo').textContent = (doc.meta.projekt ? doc.meta.projekt + ' · ' : '') + pvPages.length + (pvPages.length === 1 ? ' Seite' : ' Seiten') + (formats ? ' · ' + formats : '');
@@ -2792,7 +2801,7 @@ function renderAll() { render(); renderProps(); updStatus(); if (view === 'list'
 addEventListener('resize', () => render());
 
 // Datenkern: vorhandenen Ordner erkennen, Status melden
-setTimeout(async () => { await hkAuto(); if (hkOn()) hkStatus(true); }, 1500);
+setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); } }, 1500);
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
 if (T && T.updater) { (async () => { try {
   const up = await T.updater.check(); if (!up) return;
