@@ -2297,6 +2297,27 @@ function confirmBox(title, text, ok) {
     $('#dlg2O').onclick = () => done(true); $('#dlg2C').onclick = () => done(false); });
 }
 
+/* ===== HTT-Baustein v1 – gemeinsam für alle HTT-Apps: Datenkern-Ordner aus der App-Zentrale, Sperre, Status, Sicherung ===== */
+const HTT={fs:null,
+ j:(...a)=>a.filter(x=>x!=null&&x!=='').map((x,i,arr)=>{x=String(x);if(i)x=x.replace(/^[\\/]+/,'');if(i<arr.length-1)x=x.replace(/[\\/]+$/,'');return x}).join('\\'),
+ heute:()=>new Date().toISOString().slice(0,10),
+ async cfgDatei(){return HTT.j(await HTT.fs.home(),'.htt','einstellungen.json')},
+ async cfg(){try{if(!HTT.fs)return null;const p=await HTT.cfgDatei();if(!(await HTT.fs.exists(p)))return null;return JSON.parse(await HTT.fs.read(p))}catch(e){return null}},
+ async kernPfad(){const c=await HTT.cfg();return(c&&c.kernPfad)||''},
+ async zentrale(){return !!(await HTT.cfg())},
+ // Sperre: nur eine App schreibt gleichzeitig in den Datenkern (max. 3 s warten, Sperre verfällt nach 15 s)
+ async sperre(pfad,fn){const d=HTT.j(pfad,'_lock'),lk=HTT.j(d,'kern.lock');
+  for(let i=0;i<30;i++){let frei=true;try{if(await HTT.fs.exists(lk)){const t=+(await HTT.fs.read(lk))||0;if(Date.now()-t<15000)frei=false}}catch(e){}if(frei)break;await new Promise(r=>setTimeout(r,100))}
+  try{await HTT.fs.mkdir(d);await HTT.fs.write(lk,String(Date.now()))}catch(e){}
+  try{return await fn()}finally{try{await HTT.fs.remove(lk)}catch(e){}}},
+ async status(pfad,o){try{const d=HTT.j(pfad,'_status');await HTT.fs.mkdir(d);const f=HTT.j(d,o.app+'.json');let alt={};try{if(await HTT.fs.exists(f))alt=JSON.parse(await HTT.fs.read(f))}catch(e){}
+  await HTT.fs.write(f,JSON.stringify({...alt,...o,last:new Date().toISOString()},null,1))}catch(e){}},
+ // Tägliche Sicherung in HTT-Daten\sicherung\<app>\, ältere als „tage“ werden entfernt
+ async sicherung(pfad,app,daten,tage=30){const d=HTT.j(pfad,'sicherung',app),f=HTT.j(d,`${app}_${HTT.heute()}.json`);await HTT.fs.mkdir(d);await HTT.fs.write(f,daten);
+  try{const g=new Date(Date.now()-tage*864e5).toISOString().slice(0,10);for(const n of await HTT.fs.list(d)){const m=String(n).match(/_(\d{4}-\d{2}-\d{2})\.json$/);if(m&&m[1]<g)await HTT.fs.remove(HTT.j(d,n))}}catch(e){}
+  await HTT.status(pfad,{app,sicherung:HTT.heute()});return f}};
+
+if (T && T.fs) { const F = T.fs; HTT.fs = {exists:p => F.exists(p), read:p => F.readTextFile(p), write:(p, d) => F.writeTextFile(p, d), mkdir:p => F.mkdir(p, {recursive:true}).catch(() => {}), list:async d => (await F.readDir(d)).map(e => e.name), remove:p => F.remove(p), home:() => T.path.homeDir()}; }
 // ------------------------------------------------------------------ Datenkern „HTT-Daten“ (gemeinsam mit Angebots-Assistent und DiCo)
 const HK_LS = 'hs-kern';
 let hk = (() => { try { return JSON.parse(localStorage.getItem(HK_LS)) || {}; } catch (e) { return {}; } })();
@@ -2308,12 +2329,15 @@ async function hkEx(p) { try { return await T.fs.exists(p); } catch (e) { return
 async function hkRead(n) { const p = hkJ(hk.pfad, n); if (!(await hkEx(p))) return null; return JSON.parse(await T.fs.readTextFile(p)); }
 async function hkWrite(n, o) { await T.fs.writeTextFile(hkJ(hk.pfad, n), JSON.stringify(o, null, 1)); }
 async function hkStatus(an) {
-  try { const dir = hkJ(hk.pfad, '_status'); if (!(await hkEx(dir))) await T.fs.mkdir(dir, {recursive:true});
-    let v = ''; try { v = await T.app.getVersion(); } catch (e) {}
-    await T.fs.writeTextFile(hkJ(dir, 'hydraulikschema.json'), JSON.stringify({app:'hydraulikschema', name:'Hydraulikschema', version:v, an, last:new Date().toISOString(), fehler:''}, null, 1)); } catch (e) {}
+  let v = ''; try { v = await T.app.getVersion(); } catch (e) {}
+  if (an && hk.sichTag !== HTT.heute()) { try { const L = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); L[k] = localStorage.getItem(k); }
+    await HTT.sicherung(hk.pfad, 'hydraulikschema', JSON.stringify({app:'hydraulikschema', gesichert:new Date().toISOString(), localStorage:L})); hk.sichTag = HTT.heute(); hkSave(); } catch (e) {} }
+  await HTT.status(hk.pfad, {app:'hydraulikschema', name:'Hydraulikschema', version:v, an, fehler:''});
 }
-async function hkAuto() {   // vorhandenen Ordner „Dokumente\HTT-Daten“ einmalig automatisch verwenden
-  if (!hkFs() || hk.pfad) return;
+async function hkAuto() {   // Ordner aus der App-Zentrale, sonst vorhandenen „Dokumente\HTT-Daten“ verwenden
+  if (!hkFs()) return;
+  const zp = await HTT.kernPfad(); if (zp && (hk.pfad !== zp || !hk.an) && await hkEx(hkJ(zp, 'projekte.json'))) { hk = {...hk, pfad:zp, an:true, zentrale:true}; hkSave(); hkStatus(true); return; }
+  if (hk.pfad) return;
   try { const d = hkJ(await T.path.documentDir(), 'HTT-Daten'); if (await hkEx(hkJ(d, 'projekte.json'))) { hk = {pfad:d, an:true}; hkSave(); hkStatus(true); } } catch (e) {}
 }
 function hkModal(html) {
@@ -2326,7 +2350,7 @@ const hkEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&
 /* Einstellungen */
 function hkSettings() {
   const m = hkModal(`<h3>🔗 Datenkern „HTT-Daten“</h3><p>Gleicher Ordner wie im Angebots-Assistenten. Das Hydraulikschema liest dort die Projekte und meldet Schema und Materialliste beim Projekt zurück – Kunden und Firmendaten werden nicht verändert.</p>
-    <label class="fld" style="margin-bottom:10px"><span>Ordner</span><input id="hkP" value="${hkEsc(hk.pfad || '')}" placeholder="z. B. C:\\Users\\…\\Documents\\HTT-Daten"></label>
+     ${hk.zentrale ? '<p style="margin:0 0 6px"><b>Ordner eingestellt in der App-Zentrale.</b></p>' : ''}<label class="fld" style="margin-bottom:10px"><span>Ordner</span><input id="hkP" ${hk.zentrale ? 'readonly' : ''} value="${hkEsc(hk.pfad || '')}" placeholder="z. B. C:\\Users\\…\\Documents\\HTT-Daten"></label>
     <div class="acts" style="justify-content:space-between"><button class="btn" id="hkPick" type="button">Ordner wählen …</button>
     <span style="display:flex;gap:8px">${hk.an ? '<button class="btn" id="hkOff" type="button">Trennen</button>' : ''}<button class="btn" id="hkX" type="button">Abbrechen</button><button class="btn pri" id="hkOk" type="button">Verbinden</button></span></div>
     ${hkFs() ? '' : '<p style="margin:10px 0 0">ℹ️ Nur in der installierten Windows-App.</p>'}`);
@@ -2403,10 +2427,12 @@ async function hkAfterSave() {
       doc.meta.projKopie = await confirmBox('Projektordner', `Das Schema gehört zu Projekt ${doc.meta.pnr}. Soll bei jedem Speichern auch eine Kopie im Projektordner abgelegt werden? (Ältere Stände bleiben als Revision erhalten.)`, 'Ja, Kopie ablegen');
       await T.fs.writeTextFile(filePath, serialize()); dirty = false; updTitle();
     }
+    let rev = 0, gefunden = true;
+    await HTT.sperre(hk.pfad, async () => {
     const pf = (await hkRead('projekte.json')) || {app:'htt-daten', v:1, typ:'projekte', eintraege:[]};
-    const P = (pf.eintraege || []).find(x => x.id === doc.meta.pnr); if (!P) { toast('Projekt ' + doc.meta.pnr + ' nicht mehr im Datenkern', 'err'); return; }
+    const P = (pf.eintraege || []).find(x => x.id === doc.meta.pnr); if (!P) { toast('Projekt ' + doc.meta.pnr + ' nicht mehr im Datenkern', 'err'); gefunden = false; return; }
     const name = fname(filePath), old = P.hydraulik || {};
-    let rev = old.rev || 0, kopie = old.kopie || '';
+    rev = old.rev || 0; let kopie = old.kopie || '';
     if (doc.meta.projKopie) {
       const dir = hkJ(hk.pfad, 'Projekte', doc.meta.pnr), dst = hkJ(dir, name);
       if (!(await hkEx(dir))) await T.fs.mkdir(dir, {recursive:true});
@@ -2425,7 +2451,9 @@ async function hkAfterSave() {
     P.hydraulik = {datei:name, kopie, rev:doc.meta.rev || 0, revDatum:doc.meta.revDatum || '', datum:new Date().toISOString(), projekt:doc.meta.projekt || '',
       material:allRows().map(r => ({grp:r.grp, name:r.name, typ:r.typ || '', dim:r.dim || '', menge:r.qty, einheit:r.unit || ''})), gas:hkGas()};
     P.hydraulikGeaendert = new Date().toISOString(); pf.geaendert = new Date().toISOString();
-    await hkWrite('projekte.json', pf); await hkStatus(true);
+    await hkWrite('projekte.json', pf); });
+    if (!gefunden) return;
+    await hkStatus(true);
     toast(doc.meta.projKopie ? `Projekt ${doc.meta.pnr}: Kopie${rev ? ' (Rev. ' + rev + ')' : ''} und Materialliste abgelegt` : `Projekt ${doc.meta.pnr}: Materialliste gemeldet`, 'ok');
   } catch (e) { toast('Datenkern: ' + e, 'err'); }
 }
@@ -2768,6 +2796,7 @@ setTimeout(async () => { await hkAuto(); if (hkOn()) hkStatus(true); }, 1500);
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
 if (T && T.updater) { (async () => { try {
   const up = await T.updater.check(); if (!up) return;
+  if (await HTT.zentrale()) { $('#updT').textContent = `Neue Version ${up.version} verfügbar – bitte über die App-Zentrale aktualisieren.`; $('#updB').style.display = 'none'; $('#upd').style.display = 'flex'; $('#updL').onclick = () => $('#upd').style.display = 'none'; return; }
   $('#updT').textContent = `Neue Version ${up.version} verfügbar (installiert: ${up.currentVersion}).`; $('#upd').style.display = 'flex';
   $('#updL').onclick = () => $('#upd').style.display = 'none';
   $('#updB').onclick = async () => {
