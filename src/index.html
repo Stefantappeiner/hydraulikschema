@@ -179,11 +179,13 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
       <div class="dd"><button class="btn" id="bFile" type="button" aria-haspopup="true" aria-expanded="false">Datei ▾</button>
         <div class="ddm" id="fileMenu" hidden>
           <button class="btn" id="bNew" type="button">Neu <kbd style="margin-left:auto">Strg+N</kbd></button>
+          <button class="btn" id="bNewP" type="button">Neu aus Projekt …</button>
           <button class="btn" id="bOpen" type="button">Öffnen … <kbd style="margin-left:auto">Strg+O</kbd></button>
           <button class="btn" id="bSaveAs" type="button">Speichern unter …</button>
           <hr><button class="btn" id="bTpl" type="button">Vorlagen …</button>
           <button class="btn" id="bCsv" type="button">Materialliste als CSV (Excel) …</button>
           <button class="btn" id="bPrint" type="button">Drucken / PDF <kbd style="margin-left:auto">Strg+P</kbd></button>
+          <button class="btn" id="bKern" type="button">🔗 Datenkern …</button>
           <hr><div class="meta" id="ver"></div>
         </div></div>
       <button class="btn pri" id="bSave" type="button" title="Strg+S">Speichern</button>
@@ -1368,7 +1370,7 @@ function renderList() {
       <label class="fld">Projekt<input data-meta="projekt" value="${esc(doc.meta.projekt)}" placeholder="z. B. EFH Huber – Heizung"></label>
       <label class="fld">Kunde / Ort<input data-meta="kunde" value="${esc(doc.meta.kunde)}"></label>
       <label class="fld">Erstellt von<input data-meta="ersteller" value="${esc(doc.meta.ersteller)}"></label>
-      <label class="fld">Datum<input data-meta="datum" value="${esc(doc.meta.datum)}"></label></div>
+      <label class="fld">Datum<input data-meta="datum" value="${esc(doc.meta.datum)}"></label>${doc.meta.pnr ? `<label class="fld">Projekt-Nr. (Datenkern)<input value="${esc(doc.meta.pnr)}" readonly title="Verknüpft mit dem Projekt im Angebots-Assistenten"></label>` : ''}</div>
     <div class="card"><h3>Berechnung</h3>
       <label class="fld">Maßstab: 1 Rasterkästchen = … m<input id="lScale" type="number" min="0.05" step="0.05" value="${esc(doc.settings.scale)}"></label>
       <label class="chk"><input type="checkbox" id="lFit"${doc.settings.fittings ? ' checked' : ''}>Bögen und T-Stücke zählen</label>
@@ -2295,6 +2297,137 @@ function confirmBox(title, text, ok) {
     $('#dlg2O').onclick = () => done(true); $('#dlg2C').onclick = () => done(false); });
 }
 
+// ------------------------------------------------------------------ Datenkern „HTT-Daten“ (gemeinsam mit Angebots-Assistent und DiCo)
+const HK_LS = 'hs-kern';
+let hk = (() => { try { return JSON.parse(localStorage.getItem(HK_LS)) || {}; } catch (e) { return {}; } })();
+const hkSave = () => { try { localStorage.setItem(HK_LS, JSON.stringify(hk)); } catch (e) {} };
+const hkFs = () => T && T.fs;
+const hkJ = (...a) => a.filter(x => x != null && x !== '').map((x, i, arr) => { x = String(x); if (i) x = x.replace(/^[\\/]+/, ''); if (i < arr.length - 1) x = x.replace(/[\\/]+$/, ''); return x; }).join('\\');
+const hkOn = () => !!(hkFs() && hk.an && hk.pfad);
+async function hkEx(p) { try { return await T.fs.exists(p); } catch (e) { return false; } }
+async function hkRead(n) { const p = hkJ(hk.pfad, n); if (!(await hkEx(p))) return null; return JSON.parse(await T.fs.readTextFile(p)); }
+async function hkWrite(n, o) { await T.fs.writeTextFile(hkJ(hk.pfad, n), JSON.stringify(o, null, 1)); }
+async function hkStatus(an) {
+  try { const dir = hkJ(hk.pfad, '_status'); if (!(await hkEx(dir))) await T.fs.mkdir(dir, {recursive:true});
+    let v = ''; try { v = await T.app.getVersion(); } catch (e) {}
+    await T.fs.writeTextFile(hkJ(dir, 'hydraulikschema.json'), JSON.stringify({app:'hydraulikschema', name:'Hydraulikschema', version:v, an, last:new Date().toISOString(), fehler:''}, null, 1)); } catch (e) {}
+}
+async function hkAuto() {   // vorhandenen Ordner „Dokumente\HTT-Daten“ einmalig automatisch verwenden
+  if (!hkFs() || hk.pfad) return;
+  try { const d = hkJ(await T.path.documentDir(), 'HTT-Daten'); if (await hkEx(hkJ(d, 'projekte.json'))) { hk = {pfad:d, an:true}; hkSave(); hkStatus(true); } } catch (e) {}
+}
+function hkModal(html) {
+  let m = $('#hkM'); if (!m) { m = document.createElement('div'); m.id = 'hkM'; m.className = 'modal'; document.body.appendChild(m); m.addEventListener('click', e => { if (e.target === m) hkClose(); }); }
+  m.innerHTML = `<div class="box" style="max-width:620px">${html}</div>`; m.style.display = 'flex'; return m;
+}
+const hkClose = () => { const m = $('#hkM'); if (m) m.style.display = 'none'; };
+const hkEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+
+/* Einstellungen */
+function hkSettings() {
+  const m = hkModal(`<h3>🔗 Datenkern „HTT-Daten“</h3><p>Gleicher Ordner wie im Angebots-Assistenten. Das Hydraulikschema liest dort die Projekte und meldet Schema und Materialliste beim Projekt zurück – Kunden und Firmendaten werden nicht verändert.</p>
+    <label class="fld" style="margin-bottom:10px"><span>Ordner</span><input id="hkP" value="${hkEsc(hk.pfad || '')}" placeholder="z. B. C:\\Users\\…\\Documents\\HTT-Daten"></label>
+    <div class="acts" style="justify-content:space-between"><button class="btn" id="hkPick" type="button">Ordner wählen …</button>
+    <span style="display:flex;gap:8px">${hk.an ? '<button class="btn" id="hkOff" type="button">Trennen</button>' : ''}<button class="btn" id="hkX" type="button">Abbrechen</button><button class="btn pri" id="hkOk" type="button">Verbinden</button></span></div>
+    ${hkFs() ? '' : '<p style="margin:10px 0 0">ℹ️ Nur in der installierten Windows-App.</p>'}`);
+  m.querySelector('#hkX').onclick = hkClose;
+  m.querySelector('#hkPick').onclick = async () => { try { const p = await T.dialog.open({directory:true, multiple:false}); if (p) m.querySelector('#hkP').value = String(p); } catch (e) { toast('Nur in der Windows-App', 'err'); } };
+  m.querySelector('#hkOff')?.addEventListener('click', async () => { await hkStatus(false); hk.an = false; hkSave(); hkClose(); toast('Datenkern getrennt'); });
+  m.querySelector('#hkOk').onclick = async () => { const p = m.querySelector('#hkP').value.trim();
+    if (!hkFs()) { toast('Nur in der Windows-App', 'err'); return; }
+    if (!p || !(await hkEx(hkJ(p, 'projekte.json')))) { toast('Im Ordner gibt es keine projekte.json – bitte den Datenkern-Ordner des Angebots-Assistenten wählen.', 'err'); return; }
+    hk = {pfad:p, an:true}; hkSave(); await hkStatus(true); hkClose(); toast('Mit Datenkern verbunden'); };
+}
+
+/* Neu aus Projekt */
+const cnt = (P, refs) => (P.positionen || []).filter(p => refs.includes(p.ref)).reduce((s, p) => s + (+p.menge || 0), 0);
+function saFromProjekt(P) {   // Angebotspositionen → Angaben im Anlagen-Assistenten (nur Vorschlag)
+  const sa = clone(newDoc().sa), wp = cnt(P, ['PH01']), gas = cnt(P, ['PH02']), pel = cnt(P, ['PH03']), ww = cnt(P, ['PH07']);
+  if (wp) sa.erz = 'wp'; else if (gas) sa.erz = 'therme'; else if (pel) sa.erz = 'pellet';
+  sa.speicher = ww ? (wp || pel ? 'puffer_wws' : 'wws') : (wp || pel ? 'puffer_wws' : 'none');
+  if (!['wws', 'puffer_wws'].includes(sa.speicher)) sa.zirk = false;
+  const v = defaultVert(); const fl = Math.min(v.floors.length - 1, (v.heizraum || 0) + 1);
+  const gem = cnt(P, ['PH04']), fbh = cnt(P, ['PH05']), hkN = cnt(P, ['PH06']), circ = [];
+  const fbhK = fbh ? Math.max(2, Math.round(fbh / 15)) : 0;
+  if (gem) { for (let i = 0; i < gem; i++) { const isF = fbh && i === 0; circ.push({name:isF ? 'Fußbodenheizung' : gem > 1 ? 'Heizkreis ' + (i + 1) : 'Heizkreis', art:'m', dim:'DN 25', ziele:[{floor:fl, typ:isF ? 'fbhv' : 'hk', n:isF ? fbhK : Math.max(1, Math.round(hkN / Math.max(1, gem - (fbh ? 1 : 0))) || 6), raeume:''}]}); } }
+  else { if (fbh) circ.push({name:'Fußbodenheizung', art:'m', dim:'DN 25', ziele:[{floor:fl, typ:'fbhv', n:fbhK, raeume:''}]}); if (hkN) circ.push({name:'Heizkörper', art:'u', dim:'DN 25', ziele:[{floor:fl, typ:'hk', n:hkN, raeume:''}]}); }
+  if (circ.length) v.circuits = circ;
+  if (gas) v.gas.devices = v.gas.devices.filter(d => d.typ === 'therme'); else v.gas.mode = 'none';   // Gasplan nur bei Gasgerät im Angebot
+  return {sa, vert:v, info:[wp ? 'Wärmepumpe' : gas ? 'Gas-Brennwert (Therme)' : pel ? 'Pelletkessel' : '', ww ? 'Warmwasserspeicher' : '', gem ? gem + ' gemischte Kreise' : '', fbh ? 'FBH ' + fbh + ' m²' : '', hkN ? hkN + ' Heizkörper' : ''].filter(Boolean)};
+}
+let hkPL = [];
+async function cmdNewFromProject() {
+  if (!hkOn()) { hkSettings(); toast('Zuerst den Datenkern verbinden'); return; }
+  try { hkPL = ((await hkRead('projekte.json')) || {}).eintraege || []; } catch (e) { toast('Projekte nicht lesbar: ' + e, 'err'); return; }
+  hkPL = hkPL.filter(p => !p.geloescht && p.status !== 'abgelehnt').sort((a, b) => String(b.id).localeCompare(String(a.id)));
+  hkList('');
+}
+function hkList(q) {
+  const n = s => String(s || '').toLowerCase();
+  const L = hkPL.filter(P => !q || n([P.id, P.titel, P.kundeName, P.baustelle].join(' ')).includes(n(q)));
+  const m = hkModal(`<h3>Neues Schema aus Projekt</h3><input id="hkQ" placeholder="Projekt, Kunde, Baustelle …" value="${hkEsc(q)}" style="width:100%;margin-bottom:8px">
+    <div style="max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px">${L.map(P => { const h = (P.positionen || []).some(p => /^PH/.test(p.ref || ''));
+      return `<button type="button" class="btn" data-pid="${hkEsc(P.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 10px"><b>${hkEsc(P.id)} · ${hkEsc(P.titel || '')}</b><br><small style="color:var(--mut)">${hkEsc([P.kundeName, P.baustelle, P.status].filter(Boolean).join(' · '))}${h ? ' · 🔥 Heizung' : ''}${P.hydraulik ? ' · 📐 Schema vorhanden (Rev. ' + (P.hydraulik.rev || 0) + ')' : ''}</small></button>`; }).join('') || '<p style="padding:10px">Keine Projekte gefunden.</p>'}</div>
+    <div class="acts" style="margin-top:12px"><button class="btn" id="hkX" type="button">Abbrechen</button></div>`);
+  m.querySelector('#hkX').onclick = hkClose;
+  const qi = m.querySelector('#hkQ'); qi.oninput = () => { const p = qi.selectionStart; hkList(qi.value); const e = $('#hkQ'); e.focus(); e.setSelectionRange(p, p); };
+  m.querySelectorAll('[data-pid]').forEach(b => b.onclick = () => hkPick(b.dataset.pid));
+}
+async function hkPick(id) {
+  const P = hkPL.find(x => x.id === id); if (!P) return;
+  const f = saFromProjekt(P);
+  const m = hkModal(`<h3>${hkEsc(P.id)} · ${hkEsc(P.titel || '')}</h3><p>Kunde: <b>${hkEsc(P.kundeName || '–')}</b>${P.baustelle ? ' · ' + hkEsc(P.baustelle) : ''}</p>
+    <p>Vorschlag für den Anlagen-Assistenten aus dem Angebot: <b>${hkEsc(f.info.join(', ') || 'keine Heizungs-Positionen – Standardangaben')}</b>.<br>Das Schema wird erst erzeugt, wenn du im Assistenten auf „Erzeugen“ klickst.</p>
+    <div class="acts"><button class="btn" id="hkB" type="button">← zurück</button><button class="btn" id="hkX" type="button">Abbrechen</button><button class="btn pri" id="hkOk" type="button">Neues Schema anlegen</button></div>`);
+  m.querySelector('#hkX').onclick = hkClose; m.querySelector('#hkB').onclick = () => hkList('');
+  m.querySelector('#hkOk').onclick = async () => {
+    hkClose(); if (!(await okToLeave())) return;
+    await cmdNew();
+    doc.meta.projekt = P.titel || P.id; doc.meta.kunde = [P.kundeName, (P.baustelle || '').split(',').pop().trim()].filter(Boolean).join(', ');
+    doc.meta.pnr = P.id; doc.sa = f.sa; doc.vert = f.vert; doc.meta.projKopie = null;
+    dirty = true; updTitle(); autosave(); vertOpen = true; showView('schema'); renderAll();
+    toast('Projekt ' + P.id + ' übernommen – im Assistenten prüfen und „Erzeugen“');
+  };
+}
+
+/* Nach dem Speichern: Kopie im Projektordner (mit Revisionen) + Rückmeldung ans Projekt */
+function hkGas() {
+  const g = doc.vert && doc.vert.gas; if (!g || !(doc.items4 || []).length) return null;
+  const kw = (g.devices || []).reduce((a, d) => a + (Number(d.kw) || 0), 0);
+  return {art:g.art === 'gpl' ? 'gpl' : 'metano', supply:g.supply || 'netz', kw, norm:kw <= 35 ? 'UNI 7129' : 'UNI 11528', geraete:(g.devices || []).map(d => ({name:d.name, kw:+d.kw || 0, raum:d.raum || '', bauart:d.bauart || ''}))};
+}
+async function hkAfterSave() {
+  if (!hkOn() || !doc.meta.pnr || !filePath) return;
+  try {
+    if (doc.meta.projKopie == null) {
+      doc.meta.projKopie = await confirmBox('Projektordner', `Das Schema gehört zu Projekt ${doc.meta.pnr}. Soll bei jedem Speichern auch eine Kopie im Projektordner abgelegt werden? (Ältere Stände bleiben als Revision erhalten.)`, 'Ja, Kopie ablegen');
+      await T.fs.writeTextFile(filePath, serialize()); dirty = false; updTitle();
+    }
+    const pf = (await hkRead('projekte.json')) || {app:'htt-daten', v:1, typ:'projekte', eintraege:[]};
+    const P = (pf.eintraege || []).find(x => x.id === doc.meta.pnr); if (!P) { toast('Projekt ' + doc.meta.pnr + ' nicht mehr im Datenkern', 'err'); return; }
+    const name = fname(filePath), old = P.hydraulik || {};
+    let rev = old.rev || 0, kopie = old.kopie || '';
+    if (doc.meta.projKopie) {
+      const dir = hkJ(hk.pfad, 'Projekte', doc.meta.pnr), dst = hkJ(dir, name);
+      if (!(await hkEx(dir))) await T.fs.mkdir(dir, {recursive:true});
+      const neu = serialize();
+      let alt = null; if (await hkEx(dst)) { try { alt = await T.fs.readTextFile(dst); } catch (e) {} }
+      const strip = s => { try { const o = JSON.parse(s); delete o.saved; return JSON.stringify(o); } catch (e) { return s; } };
+      if (alt != null && strip(alt) !== strip(neu)) {   // geändert → alten Stand als Revision behalten
+        const base = name.replace(/\.hydraulik$/i, ''); let n = 1; while (await hkEx(hkJ(dir, `${base}_Rev${n}.hydraulik`))) n++;
+        await T.fs.writeTextFile(hkJ(dir, `${base}_Rev${n}.hydraulik`), alt); rev = n;
+      }
+      if (alt == null || strip(alt) !== strip(neu)) await T.fs.writeTextFile(dst, neu);
+      kopie = hkJ('Projekte', doc.meta.pnr, name);
+    }
+    P.hydraulik = {datei:name, kopie, rev, datum:new Date().toISOString(), projekt:doc.meta.projekt || '',
+      material:allRows().map(r => ({grp:r.grp, name:r.name, typ:r.typ || '', dim:r.dim || '', menge:r.qty, einheit:r.unit || ''})), gas:hkGas()};
+    P.hydraulikGeaendert = new Date().toISOString(); pf.geaendert = new Date().toISOString();
+    await hkWrite('projekte.json', pf); await hkStatus(true);
+    toast(doc.meta.projKopie ? `Projekt ${doc.meta.pnr}: Kopie${rev ? ' (Rev. ' + rev + ')' : ''} und Materialliste abgelegt` : `Projekt ${doc.meta.pnr}: Materialliste gemeldet`, 'ok');
+  } catch (e) { toast('Datenkern: ' + e, 'err'); }
+}
+
 // ------------------------------------------------------------------ Druckvorschau und Druck
 // Papierformate quer (Breite × Höhe in mm)
 const PAPER = {A4:[297, 210], A3:[420, 297], A2:[594, 420], A1:[841, 594], A0:[1189, 841],
@@ -2529,7 +2662,7 @@ async function save(as) {
       if (as || !p) { p = await T.dialog.save({defaultPath:await desk(filePath ? fname(filePath) : baseName() + '.hydraulik'), filters:FILTER}); if (!p) return false; if (!/\.hydraulik$/i.test(p)) p += '.hydraulik'; }
       await T.fs.writeTextFile(p, serialize()); filePath = p;
     } else download(baseName() + '.hydraulik', serialize(), 'application/json');
-    dirty = false; updTitle(); autosave(); toast('Gespeichert'); return true;
+    dirty = false; updTitle(); autosave(); toast('Gespeichert'); if (T && T.fs && filePath) hkAfterSave(); return true;
   } catch (e) { toast('Speichern fehlgeschlagen: ' + e, 'err'); return false; }
 }
 let closing = null;
@@ -2545,7 +2678,7 @@ async function cmdOpen() {
   } catch (e) { toast('Öffnen fehlgeschlagen: ' + e, 'err'); }
 }
 $('#fileIn').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { load(await f.text(), ''); toast('Geöffnet'); } catch (err) { toast('Öffnen fehlgeschlagen: ' + err, 'err'); } });
-$('#bNew').addEventListener('click', cmdNew); $('#bOpen').addEventListener('click', cmdOpen);
+$('#bNew').addEventListener('click', cmdNew); $('#bNewP').addEventListener('click', () => { closeMenus(); cmdNewFromProject(); }); $('#bKern').addEventListener('click', () => { closeMenus(); hkSettings(); }); $('#bOpen').addEventListener('click', cmdOpen);
 $('#bSave').addEventListener('click', () => save(false)); $('#bSaveAs').addEventListener('click', () => save(true));
 $('#bUndo').addEventListener('click', undo); $('#bRedo').addEventListener('click', redo);
 $('#bCsv').addEventListener('click', exportCsv); $('#bPrint').addEventListener('click', doPrint); $('#bFit').addEventListener('click', fit);
@@ -2622,6 +2755,8 @@ $('#bTpl').addEventListener('click', () => { vertTab = 'make'; vertOpen = true; 
 function renderAll() { render(); renderProps(); updStatus(); if (view === 'list') renderList(); if (view === 'print') openPreview(); if (vertOpen && (view === 'plan' || view === 'schema')) renderVert(); $('#tList').textContent = 'Materialliste (' + allRows().length + ')'; abgleichDot(); }
 addEventListener('resize', () => render());
 
+// Datenkern: vorhandenen Ordner erkennen, Status melden
+setTimeout(async () => { await hkAuto(); if (hkOn()) hkStatus(true); }, 1500);
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
 if (T && T.updater) { (async () => { try {
   const up = await T.updater.check(); if (!up) return;
