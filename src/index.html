@@ -2346,6 +2346,21 @@ function artInfo(id) { let a = hkArt.find(x => x.id === id), g = 0; while (a && 
 const artTxt = a => [a.hersteller, a.typ].filter(Boolean).join(' ') || a.n.de || '';
 function artTyp(s) { const id = artIdOf(s); if (!id || !hkOn()) return s || ''; const a = artInfo(id); return a ? `${artTxt(a)} [${a.id}]` : (s || ''); }
 const artDatalist = () => `<datalist id="dlArt">${hkArt.filter(a => !a.geloescht).map(a => `<option value="${esc(artTxt(a) + ' [' + a.id + ']')}">${esc(a.n.de)}</option>`).join('')}</datalist>`;
+/* Aufträge aus dem Angebots-Assistenten / der App-Zentrale abholen (Projekt öffnen) + Lebenszeichen */
+let hsAuf = localStorage.getItem('hs-auftrag') || '', hsLebt = 0;
+async function hsAuftrag() {
+  if (!hkOn()) return;
+  if (Date.now() - hsLebt > 25000) { hsLebt = Date.now(); try { await HTT.status(hk.pfad, {app:'hydraulikschema', lebt:hsLebt}); } catch (e) {} }
+  try {
+    const a = await hkRead('_auftrag/hydraulikschema.json'.replace('/', hk.pfad.includes('\\') ? '\\' : '/'));
+    if (!a || !a.id || a.id === hsAuf || Date.now() - (a.zeit || 0) > 600000) return; hsAuf = a.id; localStorage.setItem('hs-auftrag', a.id);
+    if (a.ziel !== 'projekt' || !a.projekt) return;
+    const L = ((await hkRead('projekte.json')) || {}).eintraege || [], P = L.find(x => x.id === a.projekt); if (!P) { toast('Projekt ' + a.projekt + ' nicht gefunden', 'err'); return; }
+    const H = P.hydraulik || {};
+    for (const f of [H.datei, H.kopie].filter(Boolean)) { if (await hkEx(f)) { if (filePath === f) { toast('Projekt ' + a.projekt + ' ist schon offen'); return; } if (!(await okToLeave())) return; load(await T.fs.readTextFile(f), f); toast('Projekt ' + a.projekt + ' geöffnet'); return; } }
+    hkPL = L.filter(p => !p.geloescht); hkPick(P.id);
+  } catch (e) {}
+}
 let hkFirma = (() => { try { return JSON.parse(localStorage.getItem('hs-kfirma')) || null; } catch (e) { return null; } })();
 async function hkFirmaLaden() {   // liefert true, wenn sich etwas geändert hat
   if (!hkOn()) return false;
@@ -2813,7 +2828,7 @@ function renderAll() { render(); renderProps(); updStatus(); if (view === 'list'
 addEventListener('resize', () => render());
 
 // Datenkern: vorhandenen Ordner erkennen, Status melden
-setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); if (await hkArtLaden()) { try { renderProps(); } catch (e) {} } } }, 1500);
+setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); if (await hkArtLaden()) { try { renderProps(); } catch (e) {} } } hsAuftrag(); setInterval(hsAuftrag, 4000); }, 1500);
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
 if (T && T.updater) { (async () => { try {
   const up = await T.updater.check(); if (!up) return;
