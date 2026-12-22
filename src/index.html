@@ -1656,24 +1656,7 @@ function planPreview(kind) {
   const v = doc.vert, items = kind === 'water' ? genWater(v) : kind === 'gas' ? genGas(v) : genPlan(v), b = bounds(items) || [0, 0, 400, 300], pad = 20;
   return `<svg viewBox="${b[0] - pad} ${b[1] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}" role="img" aria-label="Vorschau" font-family="Segoe UI,Arial,sans-serif"><style>${SYM_CSS}</style>${drawingSvg(items, false)}</svg>`;
 }
-function applyPlan() {
-  const v = doc.vert, mode = v.water.mode;
-  const gasOn = v.gas.mode === 'sheet' && v.gas.devices.length;
-  if (!v.circuits.length && !(mode !== 'none' && v.water.units.length) && !gasOn) { toast('Bitte mindestens einen Heizkreis, eine Einheit oder ein Gasgerät eintragen.'); return; }
-  const had = doc.items2.length || doc.items3.length || doc.items4.length;
-  doc.items4 = gasOn ? genGas(v) : [];
-  if (mode === 'heat') {
-    const hH = heatH(v), wH = waterH(v), H = hH.map((h, i) => Math.max(h, wH[i])), wHeat = genPlan(v, {widthOnly:true});
-    doc.items2 = [...genPlan(v, {H, xR:wHeat + 1500, title:'Heizungs- und Wasserverteilung – Übersicht nach Geschossen'}), ...genWater(v, {H, xOff:wHeat + 360, inHeat:true})];
-    doc.items3 = [];
-  } else {
-    doc.items2 = v.circuits.length ? genPlan(v) : [];
-    doc.items3 = mode === 'sheet' ? genWater(v) : [];
-  }
-  planKey = vertTab === 'gas' && doc.items4.length ? 'items4' : vertTab === 'water' && doc.items3.length ? 'items3' : doc.items2.length ? 'items2' : doc.items3.length ? 'items3' : 'items4';
-  vertOpen = false; sel.clear(); commit(); showView('plan'); fit();
-  toast((had ? 'Pläne neu erzeugt' : 'Pläne erzeugt') + (doc.items3.length || doc.items4.length ? ' – Umschalten oben: Heizung / Wasser / Gas' : '') + (had ? ' (Strg+Z = zurück)' : ''));
-}
+
 let vertOpen = false, vertTab = 'anlage';
 function gasCheckHtml() {
   return `<ul style="margin:0;padding:0;list-style:none;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:6px">${gasCheck(doc.vert.gas).map(c => `<li${c.norm ? ' style="background:#f5f7ff;border-radius:7px;padding:6px 8px"' : ''}><b style="color:${c.ok ? '#2e8b3a' : '#b45309'}">${c.ok ? '✓' : '!'}</b> ${esc(c.t)}</li>`).join('')}</ul>
@@ -2696,7 +2679,7 @@ function fitPreview() {
     bx.firstElementChild.style.transform = `scale(${f})`;
   });
 }
-function closePreview() { $('#pv').style.display = 'none'; }
+
 function printNow(pdf) {
   if (!pvPages.length) { toast('Bitte mindestens ein Blatt auswählen.'); return; }
   $('#pstyle').textContent = pageCss(pvPages);
