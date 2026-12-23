@@ -2361,6 +2361,7 @@ async function hsAuftrag() {
   try {
     const a = await hkRead('_auftrag/hydraulikschema.json'.replace('/', hk.pfad.includes('\\') ? '\\' : '/'));
     if (!a || !a.id || a.id === hsAuf || Date.now() - (a.zeit || 0) > 600000) return; hsAuf = a.id; localStorage.setItem('hs-auftrag', a.id);
+    if (a.ziel === 'datei' && a.pfad) { if (filePath !== a.pfad && !(await hsOeffnenPfad(a.pfad))) return; await hsModus('edit'); return; }
     if (a.ziel !== 'projekt' || !a.projekt) return;
     const L = ((await hkRead('projekte.json')) || {}).eintraege || [], P = L.find(x => x.id === a.projekt); if (!P) { toast('Projekt ' + a.projekt + ' nicht gefunden', 'err'); return; }
     const H = P.hydraulik || {};
@@ -2897,7 +2898,7 @@ function renderAll() { render(); renderProps(); updStatus(); if (view === 'list'
 addEventListener('resize', () => render());
 
 // Datenkern: vorhandenen Ordner erkennen, Status melden
-setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); if (await hkArtLaden()) { try { renderProps(); } catch (e) {} } } hsAuftrag(); setInterval(hsAuftrag, 4000); }, 1500);
+setTimeout(async () => { await hkAuto(); if (hkOn()) { hkStatus(true); hkFirmaLaden(); if (await hkArtLaden()) { try { renderProps(); } catch (e) {} } } window.HTT_BEREIT = true; hsAuftrag(); setInterval(hsAuftrag, 4000); }, 200);
 // Auto-Update (wie DiCo Manager und Jahresbilanz)
 if (T && T.updater) { (async () => { try {
   const up = await T.updater.check(); if (!up) return;
