@@ -165,6 +165,15 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
   #print .pg{break-after:page;transform:none!important}
   #print .pg:last-child{break-after:auto}
 }
+
+.hseg{display:inline-flex;border:1px solid var(--line,#d0d5dd);border-radius:9px;overflow:hidden;background:#fff;flex:none}.hseg button{border:0;background:none;padding:6px 13px;font:inherit;font-size:13px;font-weight:600;color:var(--mut,#667085);cursor:pointer}.hseg button+button{border-left:1px solid var(--line,#e3e7ee)}.hseg button.on{background:#1d2433;color:#fff}
+#hsSt{font-size:11.5px;color:var(--mut)}#hsSt.ok{color:#15803d}
+#app.hsl>#toolbar,#app.hsl>#main,#app.hsl header .grp,#app.hsl header nav.tabs,#app.hsl #bSA,#app.hsl #bDruckK,#app.hsl #bFile{display:none!important}#hsNeuDd{display:none}#app.hsl #hsNeuDd{display:block}
+#hsListe{padding:18px 24px;overflow:auto;flex:1}#hsListe .lrow{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}#hsListe .lchip{border:1px solid #d0d5dd;background:#fff;border-radius:16px;padding:4px 11px;font-size:12.5px;cursor:pointer}#hsListe .lchip.on{background:#1d2433;color:#fff;border-color:#1d2433}
+#hsListe table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line,#e3e7ee);border-radius:12px}#hsListe th,#hsListe td{text-align:left;padding:9px 10px;border-bottom:1px solid #eef0f4;font-size:13.5px}#hsListe th{font-size:12px;color:var(--mut)}
+#hsListe tr.lz{cursor:pointer}#hsListe tr.lz:hover td{background:#f7f9fc}#hsListe .leer{text-align:center;padding:50px 20px;color:var(--mut);background:#fff;border:1px solid var(--line,#e3e7ee);border-radius:12px}#hsListe .leer b{display:block;color:var(--ink,#1d2433);font-size:16px;margin:8px 0 4px}
+#hsListe details{position:relative;display:inline-block}#hsListe summary{list-style:none;cursor:pointer;border:1px solid #d0d5dd;border-radius:7px;padding:2px 9px;background:#fff;font-weight:700;color:#475467}#hsListe summary::-webkit-details-marker{display:none}
+#hsListe .lm{position:absolute;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #e3e7ee;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;z-index:40;min-width:220px;display:flex;flex-direction:column}#hsListe .lm button{border:0;background:none;text-align:left;padding:7px 10px;border-radius:6px;font:inherit;font-size:13.5px;cursor:pointer;white-space:nowrap}#hsListe .lm button:hover{background:#f2f4f7}
 </style>
 </head>
 <body>
@@ -173,11 +182,25 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
   <header>
     <div class="brand">
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1f4fe0" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7v12H3z M10 9h8v6 M18 15h3 M14 9V4"/></svg>
-      <div><h1>Hydraulikschema</h1><div class="sub" id="docName">Neues Schema</div></div>
+      <div><h1>Hydraulikschema</h1><div class="sub"><span id="docName">Neues Schema</span> <span id="hsSt"></span></div></div>
     </div>
+    <span class="hseg" id="hsSeg"><button type="button" data-m="liste">Pläne</button><button type="button" data-m="edit" class="on">Zeichnen</button></span>
     <div class="grp">
-      <div class="dd"><button class="btn" id="bFile" type="button" aria-haspopup="true" aria-expanded="false">Datei ▾</button>
-        <div class="ddm" id="fileMenu" hidden>
+      <button class="btn icon" id="bUndo" type="button" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="btn icon" id="bRedo" type="button" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    </div>
+    <nav class="tabs" aria-label="Ansicht">
+      <button type="button" id="tSchema" class="on">Schema</button>
+      <button type="button" id="tVert">Verteilungsplan</button>
+      <button type="button" id="tList">Materialliste</button>
+      <button type="button" id="tPrint" style="display:none">Druck</button>
+    </nav>
+    <button class="btn" id="bSA" type="button" style="border-color:var(--blue);color:var(--blue)">✦ Assistent</button>
+    <button class="btn pri" id="bDruckK" type="button" title="Druckvorschau, Drucken / PDF (Strg+P)">🖨 Drucken</button>
+    <div class="grp">
+      <div class="dd"><button class="btn" id="bFile" type="button" aria-haspopup="true" aria-expanded="false" title="Weitere: Neu, Öffnen, Speichern unter, Export">⋯</button>
+        <div class="ddm" id="fileMenu" hidden style="right:0;left:auto">
+          <button class="btn" id="bSaveM" type="button">💾 Speichern <kbd style="margin-left:auto">Strg+S</kbd></button>
           <button class="btn" id="bNew" type="button">Neu <kbd style="margin-left:auto">Strg+N</kbd></button>
           <button class="btn" id="bNewP" type="button">Neu aus Projekt …</button>
           <button class="btn" id="bOpen" type="button">Öffnen … <kbd style="margin-left:auto">Strg+O</kbd></button>
@@ -188,20 +211,11 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;bor
           <button class="btn" id="bKern" type="button">🔗 Datenkern …</button>
           <hr><div class="meta" id="ver"></div>
         </div></div>
-      <button class="btn pri" id="bSave" type="button" title="Strg+S">Speichern</button>
+      <button class="btn pri" id="bSave" type="button" title="Strg+S" style="display:none">Speichern</button>
     </div>
-    <div class="grp">
-      <button class="btn icon" id="bUndo" type="button" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-      <button class="btn icon" id="bRedo" type="button" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-    </div>
-    <nav class="tabs" aria-label="Ansicht">
-      <button type="button" id="tSchema" class="on">Schema</button>
-      <button type="button" id="tVert">Verteilungsplan</button>
-      <button type="button" id="tList">Materialliste</button>
-      <button type="button" id="tPrint">Druck</button>
-    </nav>
-    <button class="btn" id="bSA" type="button" style="border-color:var(--blue);color:var(--blue)">✦ Anlagen-Assistent</button>
+    <div class="dd" id="hsNeuDd"><button class="btn pri" id="hsNeuB" type="button">＋ Neues Schema ▾</button><div class="ddm" id="hsNeuM" hidden style="right:0;left:auto"><button class="btn" type="button" data-hn="assist">✦ Mit Assistent</button><button class="btn" type="button" data-hn="leer">Leeres Schema</button><button class="btn" type="button" data-hn="proj">Aus Projekt …</button><button class="btn" type="button" data-hn="tpl">Aus Vorlage …</button></div></div>
   </header>
+  <section id="hsListe" hidden></section>
   <div id="toolbar" style="position:relative">
     <span class="seg"><button class="btn on" data-tool="select" type="button" title="Auswahl (V)">Auswahl</button>
     <button class="btn" data-tool="pipe" type="button" title="Leitung zeichnen (L)">Leitung</button>
@@ -1776,7 +1790,7 @@ function renderVert() {
   const STEPS = [['bau', 'Gebäude'], ['anlage', 'Erzeuger & Speicher'], ['heat', 'Heiz- und Kühlkreise'], ['water', 'Wasser'], ['gas', 'Gas'], ['make', 'Vorlagen']];
   if (!v.make) v.make = {schema:true, heat:true};
   let h = `<div class="lwrap" style="max-width:1400px"><section class="lmain">
-    <p style="margin:0 0 10px;color:var(--mut)">Ein Assistent für alles: Aus denselben Angaben entstehen das Schema und die Verteilungspläne für Heizung, Wasser und Gas – dadurch passen sie immer zusammen.</p>
+
     <div class="grp" style="margin-bottom:12px">${STEPS.map(([k, t], i) => `<button class="btn${vertTab === k ? ' on' : ''}" data-vt="${k}" type="button">${i + 1} · ${t}</button>`).join('')}</div>`;
   if (vertTab === 'bau') {
     h += `<div class="card" style="margin-bottom:12px"><h3>Geschosse <span style="font-weight:400;color:var(--mut);font-size:13px">– von oben nach unten</span></h3>
@@ -1870,7 +1884,7 @@ function renderVert() {
       <label class="chk"><input type="checkbox" id="gOn"${v.gas.mode === 'sheet' ? ' checked' : ''}>Gasverteilungsplan</label></div>
     <button class="btn pri" id="vApply" type="button" style="height:42px;justify-content:center">Schema und Pläne erzeugen</button>
     <button class="btn" id="vBack" type="button" style="justify-content:center">${doc.items.length ? 'Schließen (ohne Erzeugen)' : 'Ohne Assistent selbst zeichnen'}</button>
-    <p class="note" style="margin:0">Erzeugen ersetzt das Schema und die angehakten Planblätter – Änderungen von Hand darauf gehen verloren (Strg+Z macht es rückgängig). Wasserzähler und Kalorienzähler kommen in die Materialliste; der Hauptwasserzähler gehört dem Netzbetreiber und wird nicht mitgezählt.</p>
+    <p class="note" style="margin:0" title="Erzeugen ersetzt das Schema und die angehakten Planblätter – Änderungen von Hand darauf gehen verloren (Strg+Z macht es rückgängig). Wasserzähler und Kalorienzähler kommen in die Materialliste; der Hauptwasserzähler gehört dem Netzbetreiber.">Erzeugen ersetzt Handänderungen auf den Blättern ⓘ</p>
   </aside></div>`;
   const W = $('#vertView'); const st = W.scrollTop; W.innerHTML = h; W.scrollTop = st;
   const upd = () => { const p = W.querySelector('#vPrev'); if (p) p.innerHTML = anlagePreview(pvTab); const c = W.querySelector('#gCheck'); if (c) c.innerHTML = gasCheckHtml(); };
@@ -2712,6 +2726,7 @@ function bumpRev() { const k = contentKey(), heute = new Date().toLocaleDateStri
   if (hsLastKey !== null && k !== hsLastKey && doc.meta.revDatum !== heute) { doc.meta.rev = (doc.meta.rev || 0) + 1; doc.meta.revDatum = heute; } }
 function serialize() { return JSON.stringify({...doc, saved:new Date().toISOString()}, null, 1); }
 function load(txt, path) {
+  if ($('#app') && $('#app').classList.contains('hsl')) hsModus('edit');
   const d = JSON.parse(txt);
   if (!d || !Array.isArray(d.items)) throw 'Das ist keine Hydraulikschema-Datei.';
   const n = newDoc();
@@ -2740,14 +2755,14 @@ async function save(as) {
       if (as || !p) { p = await T.dialog.save({defaultPath:await desk(filePath ? fname(filePath) : baseName() + '.hydraulik'), filters:FILTER}); if (!p) return false; if (!/\.hydraulik$/i.test(p)) p += '.hydraulik'; }
       bumpRev(); await T.fs.writeTextFile(p, serialize()); filePath = p; hsLastKey = contentKey();
     } else download(baseName() + '.hydraulik', serialize(), 'application/json');
-    dirty = false; updTitle(); autosave(); toast('Gespeichert'); if (T && T.fs && filePath) hkAfterSave(); return true;
+    dirty = false; updTitle(); autosave(); toast('Gespeichert'); if (T && T.fs && filePath) { hkAfterSave(); hsMelden(); } return true;
   } catch (e) { toast('Speichern fehlgeschlagen: ' + e, 'err'); return false; }
 }
 let closing = null;
 const ask = () => new Promise(r => { closing = r; $('#dlg').style.display = 'flex'; $('#dlgS').focus(); });
 ['#dlgS', '#dlgN', '#dlgC'].forEach((s, i) => $(s).addEventListener('click', () => { $('#dlg').style.display = 'none'; closing && closing(['save', 'discard', 'cancel'][i]); closing = null; }));
 async function okToLeave() { if (!dirty) return true; const a = await ask(); if (a === 'cancel') return false; if (a === 'save') return await save(false); return true; }
-async function cmdNew() { if (!(await okToLeave())) return; doc = newDoc(); filePath = ''; hsLastKey = null; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; resetHistory(); dirty = false; updTitle(); vertOpen = true; vertTab = 'bau'; showView('schema'); fit(); }
+async function cmdNew() { if (!(await okToLeave())) return; if ($('#app').classList.contains('hsl')) hsModus('edit'); doc = newDoc(); filePath = ''; hsLastKey = null; sel.clear(); views.items = views.items2 = views.items3 = views.items4 = null; planKey = 'items2'; resetHistory(); dirty = false; updTitle(); vertOpen = true; vertTab = 'bau'; showView('schema'); fit(); }
 async function cmdOpen() {
   if (!(await okToLeave())) return;
   try {
@@ -2758,6 +2773,54 @@ async function cmdOpen() {
 $('#fileIn').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { load(await f.text(), ''); toast('Geöffnet'); } catch (err) { toast('Öffnen fehlgeschlagen: ' + err, 'err'); } });
 $('#bNew').addEventListener('click', cmdNew); $('#bNewP').addEventListener('click', () => { closeMenus(); cmdNewFromProject(); }); $('#bKern').addEventListener('click', () => { closeMenus(); hkSettings(); }); $('#bOpen').addEventListener('click', cmdOpen);
 $('#bSave').addEventListener('click', () => save(false)); $('#bSaveAs').addEventListener('click', () => save(true));
+/* ===== HTT Büro 2.28: Plan-Übersicht, automatisches Speichern, aufgeräumte Kopfzeile ===== */
+$('#bSaveM').addEventListener('click', () => { closeMenus(); save(false); });
+$('#bDruckK').addEventListener('click', () => showView('print'));
+$('#hsNeuB').addEventListener('click', e => { e.stopPropagation(); $('#hsNeuM').hidden = !$('#hsNeuM').hidden; });
+document.addEventListener('click', e => { if (!e.target.closest('#hsNeuDd')) $('#hsNeuM').hidden = true;
+  const n = e.target.closest('[data-hn]'); if (n) { $('#hsNeuM').hidden = true; hsNeu(n.dataset.hn); }
+  document.querySelectorAll('#hsListe details[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.lm button')) d.removeAttribute('open'); }); });
+async function hsNeu(k) { await hsModus('edit'); if (k === 'proj') return cmdNewFromProject(); if (k === 'tpl') return $('#bTpl').click(); await cmdNew(); if (k === 'assist') { vertOpen = true; showView('schema'); renderAll(); } }
+function hsStZeigen() { const el = $('#hsSt'); if (!el) return; if (!filePath) { el.textContent = '· noch nicht gespeichert'; el.className = ''; return; } el.textContent = dirty ? '· wird gespeichert …' : '· ✓ gespeichert'; el.className = dirty ? '' : 'ok'; }
+let HS_AUTO = false, HS_KOPIE_T = 0, HS_MELD_T = 0;
+setInterval(async () => { hsStZeigen(); if (!T || !T.fs || !filePath || !dirty || HS_AUTO || closing || document.querySelector('#dlg[style*="flex"]')) return; HS_AUTO = true;
+  try { bumpRev(); await T.fs.writeTextFile(filePath, serialize()); hsLastKey = contentKey(); dirty = false; updTitle(); autosave();
+    if (Date.now() - HS_KOPIE_T > 60000) { HS_KOPIE_T = Date.now(); if (doc.meta.projKopie != null) hkAfterSave(); hsMelden(); } } catch (e) {} finally { HS_AUTO = false; hsStZeigen(); } }, 3000);
+const hsBlaetter = () => ['Schema'].concat([['items2', 'Heizung'], ['items3', 'Wasser'], ['items4', 'Gas']].filter(([k]) => (doc[k] || []).length).map(x => x[1]));
+async function hsMelden() { if (!hkOn() || !filePath) return; try { const d = hkJ(hk.pfad, 'hydraulikschema'); try { await T.fs.mkdir(d, {recursive:true}); } catch (e) {}
+  const o = (await hkRead('hydraulikschema\\plaene.json')) || {app:'hydraulikschema', eintraege:[]};
+  const e = {pfad:filePath, titel:fname(filePath).replace(/\.hydraulik$/i, ''), kunde:doc.meta.kunde || '', pnr:doc.meta.pnr || '', projekt:doc.meta.projekt || '', blaetter:hsBlaetter(), datum:new Date().toISOString().slice(0, 10)};
+  o.eintraege = [e].concat((o.eintraege || []).filter(x => x.pfad !== filePath)).slice(0, 500); o.geaendert = new Date().toISOString(); await hkWrite('hydraulikschema\\plaene.json', o); } catch (e) {} }
+let HS_M = 'edit', HS_L = [], HS_F = '', HS_Q = '';
+async function hsListeLaden() { HS_L = []; if (!hkOn()) return; try { const o = await hkRead('hydraulikschema\\plaene.json'); HS_L = ((o && o.eintraege) || []).slice();
+  const P = ((await hkRead('projekte.json')) || {}).eintraege || [];   // ältere Schemata, die nur beim Projekt stehen
+  for (const p of P) { const H = p.hydraulik || {}; const f = H.pfad || (H.kopie ? hkJ(hk.pfad, H.kopie) : ''); if (!f || p.geloescht || HS_L.some(x => x.pfad === f)) continue;
+    HS_L.push({pfad:f, titel:fname(f).replace(/\.hydraulik$/i, ''), kunde:p.kundeName || '', pnr:p.id, projekt:p.titel || '', blaetter:[], datum:H.datum || ''}); } } catch (e) {} }
+async function hsModus(m) { HS_M = m; document.querySelectorAll('#hsSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('#app').classList.toggle('hsl', m === 'liste'); $('#hsListe').hidden = m !== 'liste'; if (m === 'liste') { await hsListeLaden(); hsListeZeigen(); } else { renderAll(); fit(); } }
+function hsListeZeigen() { const q = HS_Q.toLowerCase(), L = HS_L.filter(e => (!HS_F || (HS_F === 'mit' ? !!e.pnr : !e.pnr)) && (!q || [e.titel, e.kunde, e.pnr, e.projekt, e.pfad].join(' ').toLowerCase().includes(q)));
+  const chip = (k, t) => `<button type="button" class="lchip${HS_F === k ? ' on' : ''}" data-hf="${k}">${t}</button>`, dat = d => d ? d.split('-').reverse().join('.') : '';
+  $('#hsListe').innerHTML = `<div class="lrow">${chip('', 'Alle (' + HS_L.length + ')')}${chip('mit', 'mit Projekt')}${chip('ohne', 'ohne Projekt')}<span style="flex:1"></span><input id="hsQ" type="search" placeholder="🔍 Kunde, Projekt, Datei …" value="${esc(HS_Q)}" style="width:280px"></div>
+  ${L.length ? `<table><tr><th>Schema</th><th>Kunde</th><th>Projekt</th><th>Blätter</th><th>geändert</th><th></th></tr>${L.map(e => { const i = HS_L.indexOf(e); return `<tr class="lz" data-hi="${i}"><td><b>${esc(e.titel || '–')}</b><div style="font-size:11.5px;color:#98a2b3">${esc(fname(e.pfad))}</div></td><td>${esc(e.kunde || '–')}</td><td>${esc(e.pnr || '–')}</td><td>${esc((e.blaetter || []).join(' · ') || '–')}</td><td>${dat(e.datum)}</td>
+   <td style="text-align:right"><details><summary>⋯</summary><div class="lm"><button type="button" data-ha="open" data-hi="${i}">✏️ Öffnen</button><button type="button" data-ha="kopie" data-hi="${i}">⧉ Als neues Schema kopieren</button><button type="button" data-ha="ordner" data-hi="${i}">📂 Im Ordner zeigen</button><button type="button" data-ha="proj" data-hi="${i}">🔗 Projekt zuordnen</button><button type="button" data-ha="weg" data-hi="${i}" style="color:#b42318">✕ Aus der Liste nehmen</button></div></details></td></tr>`; }).join('')}</table>`
+  : `<div class="leer"><div style="font-size:40px">🔥</div><b>${HS_L.length ? 'Kein Schema gefunden' : 'Noch keine Schemata in der Liste'}</b>${hkOn() ? (HS_L.length ? '' : 'Gespeicherte Schemata erscheinen hier automatisch.') : 'Dafür muss der Datenkern verbunden sein (⋯ → Datenkern).'}</div>`}`;
+  const qi = $('#hsQ'); if (qi) qi.oninput = () => { HS_Q = qi.value; hsListeZeigen(); const n = $('#hsQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }; }
+async function hsOeffnenPfad(f) { if (!(await okToLeave())) return false; try { if (!(await hkEx(f))) { toast('Datei nicht gefunden: ' + fname(f), 'err'); return false; } load(await T.fs.readTextFile(f), f); hsMelden(); return true; } catch (e) { toast('Öffnen fehlgeschlagen: ' + e, 'err'); return false; } }
+async function hsListeAktion(a, e) { if (!e) return;
+  if (a === 'open') { if (await hsOeffnenPfad(e.pfad)) hsModus('edit'); return; }
+  if (a === 'kopie') { if (await hsOeffnenPfad(e.pfad)) { filePath = ''; hsLastKey = null; dirty = true; doc.meta.rev = 0; updTitle(); await hsModus('edit'); toast('Kopie – mit ⋯ → Speichern unter einen neuen Namen geben'); } return; }
+  if (a === 'ordner') { try { await T.core.invoke('open_path', {path:String(e.pfad).replace(/[\\/][^\\/]*$/, '')}); } catch (x) { toast('Ordner konnte nicht geöffnet werden', 'err'); } return; }
+  if (a === 'proj') { if (!(await hsOeffnenPfad(e.pfad))) return; let L = []; try { L = (((await hkRead('projekte.json')) || {}).eintraege || []).filter(p => !p.geloescht).sort((x, y) => String(y.id).localeCompare(String(x.id))); } catch (x) {}
+    const m = hkModal(`<h3>Projekt zuordnen: ${hkEsc(e.titel)}</h3><div style="max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px">${L.map(P => `<button type="button" class="btn" data-pz="${hkEsc(P.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 10px"><b>${hkEsc(P.id)} · ${hkEsc(P.titel || '')}</b><div style="font-size:12px;color:var(--mut)">${hkEsc(P.kundeName || '')}</div></button>`).join('') || '<p style="padding:10px">Keine Projekte im Datenkern.</p>'}</div><div class="acts" style="margin-top:12px"><button class="btn" id="hkX" type="button">Abbrechen</button></div>`);
+    m.querySelector('#hkX').onclick = hkClose;
+    m.querySelectorAll('[data-pz]').forEach(b => b.onclick = async () => { const P = L.find(x => x.id === b.dataset.pz); hkClose(); if (!P) return; doc.meta.pnr = P.id; doc.meta.projekt = P.titel || doc.meta.projekt; doc.meta.kunde = P.kundeName || doc.meta.kunde; markDirty();
+      if (filePath) { await T.fs.writeTextFile(filePath, serialize()); dirty = false; updTitle(); await hkAfterSave(); await hsMelden(); } await hsListeLaden(); hsListeZeigen(); toast('Mit Projekt ' + P.id + ' verbunden'); }); return; }
+  if (a === 'weg') { if (!(await confirmBox('Aus der Liste nehmen', `„${e.titel}“ aus der Übersicht nehmen? Die Datei selbst bleibt erhalten.`, 'Aus der Liste nehmen'))) return;
+    try { const o = (await hkRead('hydraulikschema\\plaene.json')) || {eintraege:[]}; o.eintraege = (o.eintraege || []).filter(x => x.pfad !== e.pfad); await hkWrite('hydraulikschema\\plaene.json', o); } catch (x) {} await hsListeLaden(); hsListeZeigen(); toast('Aus der Liste genommen'); } }
+document.addEventListener('click', e => { const m = e.target.closest('#hsSeg [data-m]'); if (m) { hsModus(m.dataset.m); return; }
+  const f = e.target.closest('#hsListe [data-hf]'); if (f) { HS_F = f.dataset.hf; hsListeZeigen(); return; }
+  const a = e.target.closest('#hsListe [data-ha]'); if (a) { hsListeAktion(a.dataset.ha, HS_L[+a.dataset.hi]); return; }
+  const r = e.target.closest('#hsListe tr.lz'); if (r && !e.target.closest('details,button')) hsListeAktion('open', HS_L[+r.dataset.hi]); });
+
 $('#bUndo').addEventListener('click', undo); $('#bRedo').addEventListener('click', redo);
 $('#bCsv').addEventListener('click', exportCsv); $('#bPrint').addEventListener('click', doPrint); $('#bFit').addEventListener('click', fit);
 const views = {items:null, items2:null, items3:null, items4:null};
